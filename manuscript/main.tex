@@ -1,0 +1,862 @@
+% Manuscript for IEEE Access.
+% Built on IEEEtran so it compiles anywhere. For submission, move the body into the
+% official IEEE Access template (ieeeaccess.cls, from the IEEE Author Center); the
+% sections, figures, tables and references below carry over unchanged.
+\documentclass[journal]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{array,tabularx}
+\usepackage{cite}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\graphicspath{{figures/}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\hyphenation{Bit-coin block-chain secp-256-k1}
+
+\begin{document}
+
+\title{Can Quantum Computers Steal Bitcoin? Key Exposure, Post-Quantum Signatures and the Migration Problem}
+\author{Goutham~Vemula% TODO: affiliation, city, country, e-mail and ORCID
+}
+
+\maketitle
+
+\begin{abstract}
+Bitcoin's signatures can be broken by a large enough quantum computer. Shor's algorithm recovers a secret key from its public key, and published estimates of the machine needed for secp256k1 have fallen from about 13 million physical qubits and a day per key (2022) to under 500,000 qubits and minutes (2026). No such machine exists: 2026 demonstrations run tens of logical qubits, against the 1,200 or more the attack needs. Hashes are not the weak point, so coins are at risk at rest only once their public key is visible on chain. The NIST post-quantum signatures have no known quantum or classical break; their cost is size. With ML-DSA-44 a payment is seven times larger than today, with SLH-DSA up to fifty times, so a block would carry 2--29\% as many payments, and moving every unspent output once would take 44 days to seven months of full blocks. The binding problem is migration, above all for coins whose owners cannot migrate. We contribute a reproducible rule for when a key becomes visible; the Quantum Exposure Index, which separates exposure owners can fix from stranded exposure; the Q-Day Canary, an on-chain detector that in simulation catches every attacker breaking three or more keys a day within four days at one false alarm per decade; and Proof of Quantum Readiness, which lets a custodian prove what share of its reserves sits behind hidden keys without revealing them. An appendix documents the December 2026 sell-off.
+% TODO: add the headline on-chain figures (QEI, stranded share) once the full-chain run is done.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Bitcoin, blockchains, cryptography, digital signatures, post-quantum cryptography, quantum computing, anomaly detection, Merkle trees
+\end{IEEEkeywords}
+
+\section{Introduction}\label{sec:1}
+
+Bitcoin's ownership model rests on one assumption: that nobody can compute a secret key from its public key. For elliptic curves, that assumption fails against a large fault-tolerant quantum computer running Shor's algorithm. In December 2026 the question became urgent. US agencies urged an immediate move to post-quantum cryptography after AI companies disclosed unnamed findings~\cite{nsa,oncd,industry}, and Bitcoin fell by a third in three days, although no key had been broken and no practical attack had been shown (Section~\ref{sec:3.5}, Appendix~\ref{sec:A}).
+
+Holders, custodians and protocol developers need answers to three questions that the public debate tends to mix up. Can a quantum computer actually break a Bitcoin key, and which keys? Are the post-quantum signatures that would replace today's strong, and do they fit in Bitcoin? And until migration is complete, how much supply is exposed, how would a theft be noticed, and how can a custodian show its coins are safe? Even the first number is disputed: public estimates of exposed supply range from 6.04M BTC, 30.2\% of supply (Glassnode~\cite{glassnode}, May 2026), to 7.22M BTC, 35.9\% (Project Eleven~\cite{p11risq}, block 978,177), and none separates coins whose owners can still migrate from coins that are lost.
+
+Our answers, in brief. Yes, Shor's algorithm breaks secp256k1 keys, but only once their public key is visible, and the machine it needs, though shrinking fast in published estimates, is still one to two orders of magnitude beyond 2026 hardware. Yes, the NIST post-quantum signatures survive every known quantum and classical attack, but they are 16 to 311 times larger than today's key and signature, which would cost Bitcoin most of its block capacity. The hard problem is therefore migration, and the coins that can never migrate. The rest of the paper measures that problem and gives tools for living with it until it is solved.
+
+\textbf{Contributions.}
+
+\begin{enumerate}
+\item A threat assessment for Bitcoin's keys: what Shor's and Grover's algorithms can and cannot break, how the resource estimates have moved against 2026 hardware, and the probability that a machine of given speed wins a short-range race against a pending spend (Section~\ref{sec:3}).
+\item An assessment of the post-quantum replacements for Bitcoin: their record against quantum, classical and implementation attacks, and their cost in transaction size, block capacity and migration time (Section~\ref{sec:4}).
+\item A precise, reproducible rule for when a Bitcoin public key becomes visible, covering script type, address reuse and spend history (Sections~\ref{sec:2.2} and~\ref{sec:8.2}).
+\item The Quantum Exposure Index (QEI): a supply-normalised measure that weights exposed coins by the probability their owner cannot migrate, with a value-at-risk curve that ranks exposed keys by what an attacker would break first (Section~\ref{sec:6}).
+\item The \textbf{Q-Day Canary}: an on-chain detector that separates a quantum attacker sweeping exposed coins from owners migrating their own. In simulation it catches every attacker breaking 3 or more keys a day within 4 days at one false alarm per decade, and we show that its sixth feature, owner breadth, is what makes a quiet attack on early coinbase outputs visible at all (Sections~\ref{sec:7.1} and~\ref{sec:9.1}).
+\item Proof of Quantum Readiness (PoQR): an extension of proof-of-reserves that lets an exchange, custodian or ETF prove what share of its holdings sits behind hidden keys without revealing its addresses or keys, with a tested prototype. We show that conventional, signature-based proof-of-reserves exposes the very keys it attests (Section~\ref{sec:7.2}).
+\item A migration-priority ranking for custodians and protocol designers (Section~\ref{sec:6.6}) and, in an appendix, an event study of the December 2026 sell-off.
+\end{enumerate}
+
+To our knowledge, no existing product or paper offers contributions 4--6.
+
+Section~\ref{sec:2} covers background, Section~\ref{sec:3} the quantum threat to Bitcoin's keys, Section~\ref{sec:4} the post-quantum replacements, Section~\ref{sec:5} related work, Section~\ref{sec:6} the QEI, Section~\ref{sec:7} the Canary and PoQR, Section~\ref{sec:8} data and methods, Section~\ref{sec:9} results, Section~\ref{sec:10} discussion and Section~\ref{sec:11} conclusions. Appendix~\ref{sec:A} reports the market reaction of December 2026.
+
+\section{Background}\label{sec:2}
+
+\subsection{Keys, addresses and the one-way assumption}\label{sec:2.1}
+
+A Bitcoin owner holds a secret key k and publishes a public key $P = k \cdot G$ on the secp256k1 curve. Spending requires a signature (ECDSA, or Schnorr since Taproot) that only the holder of k can produce. Security rests on the elliptic-curve discrete logarithm problem: recovering k from P is infeasible for classical computers.
+
+Shor's algorithm solves that problem in polynomial time on a large, fault-tolerant quantum computer. Hash functions (SHA-256, RIPEMD-160) are only weakened quadratically by Grover's algorithm. So a coin is at risk from a quantum attacker only once its \textbf{public key} is visible, not while only a hash of it is.
+
+\subsection{When a public key becomes visible}\label{sec:2.2}
+
+Visibility depends on the output script and on the owner's behaviour:
+
+\begin{table}[!t]
+\centering
+\caption{When the public key of an output becomes visible}
+\label{tab:visibility}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{LLL}
+\hline
+\textbf{Script type} & \textbf{Public key visible} & \textbf{When} \\
+\hline
+P2PK (pay-to-public-key, mostly 2009--2010 mining rewards) & Always & From creation \\
+Bare multisig (P2MS) & Always & From creation \\
+P2TR (Taproot) & Always (the tweaked output key) & From creation \\
+P2PKH, P2WPKH (hashed key) & After first spend from the address & Once any input spends from it; remaining or later funds at a reused address stay exposed \\
+P2SH, P2WSH (hashed script) & After first spend & The redeem or witness script, and the keys in it, are revealed \\
+Any type, while a spend is unconfirmed & Briefly & During the minutes a spend sits in the mempool \\
+\hline
+\end{tabularx}
+\end{table}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig1_key_lifecycle}
+\caption{Lifecycle of a Bitcoin output and the point at which its public key becomes visible on chain.}
+\label{fig:1}
+\end{figure}
+
+Only the ``exposed at rest'' state is open to a long-range attack; the mempool window needs an attacker fast enough to beat the next block.
+
+Keys can also leak off-chain, for example through shared extended public keys (xpubs), watch-only wallets or Lightning channel partners. On-chain data cannot see these, so the QEI is a lower bound.
+
+\section{Can a quantum computer break Bitcoin's keys?}\label{sec:3}
+
+\subsection{Shor's algorithm against secp256k1}\label{sec:3.1}
+
+Bitcoin's signatures, ECDSA and Schnorr alike, are only as strong as the elliptic-curve discrete logarithm problem on secp256k1. The best classical attack (Pollard's rho) needs about 2$^{128}$ group operations, far beyond any classical computer that could be built. Shor's algorithm~\cite{shor}, run on a large fault-tolerant quantum computer, solves the same problem in polynomial time: given a public key P, it returns the secret key k. Bitcoin's choice of curve or signature scheme does not change this; a larger curve would only raise the qubit count modestly. The question is therefore not \emph{whether} a quantum computer can break a Bitcoin key, but how large it must be, how fast it runs, and which keys it can reach.
+
+Two limits follow from the mathematics. Shor needs the public key itself, not an address: a P2PKH or P2WPKH address is a hash of the key, and nothing in Shor's algorithm inverts a hash. And breaking a key gives the attacker exactly what the owner has, the power to sign for the coins behind that one key. There is no master key whose fall exposes the rest; every key must be broken separately, which is why the break rate (keys per day) is the attacker's defining parameter.
+
+\subsection{Grover's algorithm against hashes and mining}\label{sec:3.2}
+
+Grover's algorithm~\cite{grover} speeds up unstructured search only quadratically. Against Bitcoin's 160-bit address hash (RIPEMD-160 of SHA-256) it turns a 2$^{160}$ preimage search into about 2$^{80}$ \emph{sequential} quantum evaluations of the hash. Grover parallelises badly: splitting the search across M machines saves only a factor of $\sqrt{M}$. At an optimistic million full hash evaluations a second, 2$^{80}$ steps take about 4 $\times$ 10$^{10}$ years, roughly three times the age of the universe. Coins at a hashed address whose key has never appeared on chain are therefore safe from any foreseeable quantum computer. Mining is in a similar position: Grover gives a quadratic speed-up on the nonce search, but Aggarwal et al.~\cite{aggarwal} find proof-of-work relatively resistant to quantum speed-up for years to come because classical ASICs are so fast. The quantum threat to Bitcoin is a threat to its signatures, not to its hashing or consensus.
+
+\subsection{How large a machine?}\label{sec:3.3}
+
+The cost of breaking a 256-bit elliptic-curve key has fallen by more than an order of magnitude in four years:
+
+\begin{table}[!t]
+\centering
+\caption{Published resource estimates for breaking a 256-bit elliptic-curve key}
+\label{tab:resources}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{LLLL}
+\hline
+\textbf{Study} & \textbf{Physical qubits} & \textbf{Time per key} & \textbf{Assumptions} \\
+\hline
+Roetteler et al.~\cite{roetteler} & 2,330 logical qubits ($9n + 2\lceil \log_2 n \rceil + 10$, $n = 256$), before error correction & Not stated as wall-clock & Logical-level circuit; about 1.26 $\times$ 10$^{11}$ Toffoli gates \\
+Webber et al.~\cite{webber} & $\sim$13 million & 1 day & Surface code, 1 $\mu$s cycle, 10$^{-3}$ gate error \\
+Webber et al.~\cite{webber} & $\sim$317 million & 1 hour & Same \\
+Litinski~\cite{litinski} & $\sim$6.9 million (6,000 modules) & 10 minutes & About 50 million Toffoli gates; non-local connections between modules \\
+Babbush et al.~\cite{babbush} & Under 500,000 & Minutes & Superconducting, 10$^{-3}$ error, planar connectivity; 1,200--1,450 logical qubits \\
+\hline
+\end{tabularx}
+\end{table}
+
+No machine of this size exists. The largest error-correction demonstrations reported in 2026 run tens of logical qubits through shallow circuits~\cite{hw}; published counts range from 8 to about 100 depending on how strictly ``logical'' is defined. Shor on secp256k1 needs well over a thousand logical qubits kept coherent through 10$^{7}$ to 10$^{11}$ gates at error rates far below those demonstrated. The gap is one to two orders of magnitude in logical qubits and several more in circuit depth. When it closes is beyond this paper; what matters here is that the target has moved faster than the hardware, with the physical-qubit estimate falling about 25-fold between 2022 and 2026.
+
+Earlier work on Bitcoin specifically warned that its signatures could be broken as early as 2027 under optimistic assumptions~\cite{aggarwal} and proposed a commit-delay-reveal scheme to move coins safely after an attack begins~\cite{stewart}. Babbush et al.~\cite{babbush} pair new resource estimates with mitigations for cryptocurrencies. Section~\ref{sec:6.4} turns these estimates into attacker break rates of 1, 24 and 144 or more keys a day.
+
+\subsection{Long-range and short-range attacks}\label{sec:3.4}
+
+A \textbf{long-range} attack targets keys that are already visible at rest on chain (Section~\ref{sec:2.2}). The attacker has unlimited time, so even the slowest machine in Section~\ref{sec:3.3}, one key a day, is a threat to them. This is the exposure the QEI measures.
+
+A \textbf{short-range} attack targets a coin at a hidden-key address at the moment its owner spends it. The spend publishes the public key in the mempool; the attacker must derive the secret key and get a competing transaction, paying a higher fee, mined before the original confirms. Blocks arrive roughly as a Poisson process with a ten-minute mean, so a transaction headed for the next block is still unconfirmed t minutes later with probability about $e^{-t/10}$. A machine that needs T minutes per key therefore wins at most $e^{-T/10}$ of such races: 37\% at 10 minutes, 5\% at 30, 0.25\% at an hour, and effectively never at a day per key (Fig.~\ref{fig:2}). Short-range attacks need the Litinski or Babbush class of machine; against the early machines, a hidden key stays safe even when it is spent.
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig2_short_range_race}
+\caption{Short-range race (Section~\ref{sec:3.4}): probability that an attacker needing $T$ minutes per key beats the next block, $P(\mathrm{win}) = e^{-T/10}$. Machine times from Table~\ref{tab:resources}.}
+\label{fig:2}
+\end{figure}
+
+\subsection{What the December 2026 warnings did and did not show}\label{sec:3.5}
+
+On 2 December 2026 the NSA~\cite{nsa} told operators of US national security systems to ``immediately accelerate'' their move to post-quantum cryptography, and a joint statement from the White House Office of the National Cyber Director, the NSA and CISA~\cite{oncd} said American frontier AI companies had disclosed discoveries ``that impact the security of some cryptography currently in use'', while stressing that these ``do not present an immediate and widespread threat''. Neither named the algorithms affected. A week earlier Anthropic had released machine-discovered, formally verified results~\cite{anthropic} giving a quasi-polynomial quantum algorithm for some structured lattice problems; its own description calls them asymptotic and ``not practical for the parameter sets of ML-KEM and ML-DSA'', an independent assessment~\cite{cirg} called the attack cost ``galactic'', and on 5 December Anthropic and OpenAI~\cite{ao} said the findings behind the government warnings are unrelated to these papers and do not affect NIST's post-quantum standards.
+
+Nothing public shows a broken Bitcoin key, a practical quantum attack on secp256k1, or a practical attack on the NIST post-quantum standards. Bitcoin nonetheless fell by a third in three days (Appendix~\ref{sec:A}). The market reacted to the possibility of a capability before any capability was shown, which is why the two questions this paper asks, how much is exposed and whether the replacements are strong enough, need answers that can be checked.
+
+\section{Are the post-quantum replacements strong enough?}\label{sec:4}
+
+\subsection{The standards}\label{sec:4.1}
+
+NIST published ML-DSA (FIPS 204, module lattices) and SLH-DSA (FIPS 205, stateless hash-based) on 13 August 2024~\cite{fips}. FN-DSA (Falcon, NTRU lattices), to be FIPS 206~\cite{fips206}, was sent for approval in August 2025 and was still unpublished in mid-2026. Stateful hash-based schemes, XMSS and LMS (NIST SP 800-208~\cite{sp208}), are also standardised but require the signer never to reuse a one-time state, a fragile requirement for wallets that are backed up and restored. None of these schemes rests on factoring or discrete logarithms, so Shor's algorithm does not apply. Grover's quadratic speed-up applies to all of them and is already priced into their parameters: NIST's security categories 1, 3 and 5 are defined by the cost of a key search on AES-128, AES-192 and AES-256.
+
+\subsection{Are they strong? The security record}\label{sec:4.2}
+
+\textbf{Against quantum computers.} No known quantum algorithm breaks any of the standardised schemes. The best quantum attacks on lattices improve only modestly on classical sieving. Two claims have tested this. Chen~\cite{chen} posted a polynomial-time quantum algorithm for lattice problems that would have threatened lattice-based schemes; a bug was found within days and the claim was withdrawn. Anthropic's November 2026 quasi-polynomial algorithm for some structured lattice problems is asymptotic and, by its authors' account, not practical for the ML-DSA and ML-KEM parameter sets. Neither touches SLH-DSA, whose security reduces to that of its hash function, the same assumption Bitcoin's addresses and mining already rest on.
+
+\textbf{Against classical cryptanalysis.} The real failures of post-quantum schemes so far have been classical, not quantum. Rainbow, a multivariate finalist in the NIST process, was broken in a weekend on a laptop~\cite{beullens}. SIKE, an isogeny-based candidate, fell to a classical key-recovery attack running in about an hour~\cite{castryck}. Both fell before standardisation, which is what a multi-year public competition is for, but they show that newer assumptions carry more risk than old ones. Lattice problems have been studied for decades and survived the NIST process; hash functions have the longest record of all.
+
+\textbf{In implementations.} A scheme can leak even when its mathematics holds. KyberSlash~\cite{bernstein} recovered secret keys from timing differences in several implementations of Kyber, the basis of ML-KEM. Falcon's signing uses floating-point Gaussian sampling, which is notoriously hard to make constant-time. For wallets and signing services this is the most immediate risk.
+
+\textbf{Verdict.} The replacements are strong against every attack known today, quantum or classical. The trade-off is between assumptions and size: SLH-DSA relies only on hash functions but has the largest signatures; ML-DSA and FN-DSA are far more compact but rest on younger lattice assumptions. A hybrid signature, Schnorr plus a post-quantum signature with both required, protects against a classical break of the new scheme during the transition, at the cost of more bytes.
+
+\subsection{Fit for Bitcoin: size and throughput}\label{sec:4.3}
+
+Size is where post-quantum signatures hurt Bitcoin. For a simple payment (one input, two outputs), spent through a BIP-360-style script path that reveals the post-quantum key and signature:
+
+\begin{table*}[!t]
+\centering
+\caption{Post-quantum signatures in a Bitcoin payment (one input, two outputs)}
+\label{tab:pqfit}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{LLLLLLL}
+\hline
+\textbf{Scheme} & \textbf{Assumption} & \textbf{Public key (bytes)} & \textbf{Signature (bytes)} & \textbf{Key + signature vs today} & \textbf{Transaction (vB)} & \textbf{Share of today's block capacity} \\
+\hline
+Schnorr (today) & Elliptic curve (broken by Shor) & 32 & 64 & 1$\times$ & 154 & 100\% \\
+FN-DSA-512 & NTRU lattice & 897 & 666 & 16$\times$ & 539 & 29\% \\
+ML-DSA-44 & Module lattice & 1,312 & 2,420 & 39$\times$ & 1,081 & 14\% \\
+ML-DSA-65 & Module lattice & 1,952 & 3,309 & 55$\times$ & 1,463 & 11\% \\
+SLH-DSA-SHA2-128s & Hash only & 32 & 7,856 & 82$\times$ & 2,120 & 7\% \\
+SLH-DSA-SHA2-256s & Hash only & 64 & 29,792 & 311$\times$ & 7,612 & 2\% \\
+\hline
+\end{tabularx}
+\end{table*}
+
+Computed by pq\_fit.py: virtual size = non-witness bytes + witness bytes / 4, control block of one Merkle sibling. FN-DSA signature sizes are the padded maxima.
+
+Even after the witness discount, a block would carry between a third (Falcon) and a fiftieth (SLH-DSA at the highest security level) as many payments as today, with matching rises in fees and in the cost of running a node. Every post-quantum signature and key also exceeds the 520-byte limit on script stack elements, so activation needs a new signature-checking rule, not just a new output type. Ways to recover space, such as aggregating signatures across inputs or committing to a post-quantum key that is revealed only after an attack begins~\cite{stewart}, are open research. In Bitcoin the replacements are strong enough; what they are not is small.
+
+\subsection{The migration problem}\label{sec:4.4}
+
+Bitcoin has no activated post-quantum output type. BIP-360~\cite{bip360}, now titled Pay-to-Merkle-Root (P2MR; earlier names P2QRH and P2TSH), was merged into the BIPs repository on 11 February 2026 as a draft. It is a Taproot-like output with the key-path spend removed, so the public key is not exposed at rest; it is not itself a post-quantum signature scheme. BIP-361~\cite{bip361} (draft, merged 14 April 2026) proposes a sunset of legacy signatures: about three years after activation, no new sends to quantum-vulnerable addresses, and two years later, legacy ECDSA and Schnorr spends only through a quantum-safe rescue protocol. Neither has an activation timeline. Until one activates, owners can only reduce exposure by moving coins to never-used hashed addresses and never reusing them.
+
+Migration takes block space as well as consensus. Moving every unspent output once into a hidden-key output, with today's signatures, needs 6,300 full blocks (44 days) for a UTXO set of 10$^{8}$ outputs spent as compact SegWit or Taproot inputs and consolidated, and up to 29,600 blocks (about 7 months) for 2 $\times$ 10$^{8}$ legacy inputs, with no other traffic at all (pq\_fit.py). And it needs every owner to act. Coins whose owners have died or lost their keys cannot migrate at any speed. Those coins, the stranded supply, are what the rest of this paper measures: how much is exposed and stranded (Section~\ref{sec:6}), how to tell a theft from a migration when coins start to move (Section~\ref{sec:7.1}), and how a custodian can prove its coins are not among them (Section~\ref{sec:7.2}).
+
+\section{Related work}\label{sec:5}
+
+Existing work counts exposed coins but does not measure risk to supply, and the counts disagree by more than 1M BTC.
+
+\subsection{Published exposure counts}\label{sec:5.1}
+
+\begin{table*}[!t]
+\centering
+\caption{Published counts of quantum-exposed Bitcoin supply}
+\label{tab:counts}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{LLLLL}
+\hline
+\textbf{Source} & \textbf{Date} & \textbf{Exposed supply} & \textbf{What it counts} & \textbf{What it leaves out} \\
+\hline
+\href{https://bitcoin-risq-list.projecteleven.com/metrics}{Project Eleven, Bitcoin Risq List}~\cite{p11risq} & Block 978,177 (read 6 Dec 2026) & 7.22M BTC (35.9\%): 5.29M from reuse, 1.93M from address type & Addresses whose key is exposed by type (P2PK, P2MS, P2TR) or reuse; \href{https://github.com/p-11/bitcoin-risq-list-query}{open-source query} & Dormancy, concentration \\
+\href{https://research.glassnode.com/measuring-bitcoins-quantum-exposed-supply/}{Glassnode, Measuring Bitcoin's Quantum-Exposed Supply}~\cite{glassnode} & 20 May 2026 (no block stated) & 6.04M BTC (30.2\%): 1.92M structural, 4.12M operational & Keys visible at rest: structural (P2PK, bare multisig, P2TR) and operational (reuse, partial spends) & Dormancy, concentration; snapshot block not given \\
+\hline
+\end{tabularx}
+\end{table*}
+
+An earlier scan by Deloitte~\cite{deloitte}, updated to a July 2022 snapshot, put about 4M BTC, roughly 25\% of supply, at exposed addresses. The rise to 6--7M since then reflects Taproot adoption and different counting rules as much as new reuse.
+
+The gap between counts likely comes from how each treats Taproot outputs, reused addresses with zero balance that later receive funds, and P2SH/P2WSH scripts. Section~\ref{sec:8} states each rule explicitly so the QEI can be reproduced.
+
+\subsection{Migration tools}\label{sec:5.2}
+
+Project Eleven's Yellowpages (June 2025)~\cite{p11risq} is an off-chain registry that lets holders bind an existing address to a post-quantum key without moving coins or waiting for a protocol upgrade. A July 2026 prototype by Project Eleven and Jim Posen~\cite{p11blog}, built on the Binius64 proof system, lets an owner prove in zero knowledge that they hold the BIP-32 key material above an address. It is unaudited, does not yet support Taproot, and cannot help wallets that predate hierarchical keys, including the roughly 1.1M BTC attributed to Satoshi. A related academic construction is ZKPoSP (IACR ePrint 2026/1508). Neither tool says which coins should move first.
+
+\emph{Figures in 5.1 and 5.2 are taken from the providers' own pages, read on 6 December 2026.}
+
+\subsection{Market reaction to security events}\label{sec:5.3}
+
+Studies of crypto hacks mostly measure volatility, not price levels. Corbet et al.~\cite{corbet} find that hacks raise the targeted coin's volatility and cross-currency correlations, and that abnormal returns before disclosure revert once news is public. Grobys~\cite{grobys} studies 29 Bitcoin-market hacks from 2013 to 2017 and finds a significant volatility rise on day +5, spilling over to Ethereum with the same lag. The December 2026 sell-off differs: no venue was hit, and the shock was to confidence in the base cryptography. To our knowledge no study has tested whether a crypto asset's price response to a cryptographic scare scales with its measurable key exposure.
+
+\subsection{Quantum threats to blockchains}\label{sec:5.4}
+
+Surveys have mapped the threat in general terms. Fernández-Caramés and Fraga-Lamas~\cite{fernandez} review post-quantum signature schemes and the blockchains that adopt them; Kearney and Perez-Delgado~\cite{kearney} compare Bitcoin, Ethereum, Litecoin, Monero and Zcash and rank their exposure to Shor's and Grover's algorithms. Sattath~\cite{sattath} points to a quantum risk that does not depend on breaking signatures at all: quantum miners could cause more forks. Resource estimates for RSA have fallen along the same path as those for elliptic curves, from 20 million noisy qubits for a 2048-bit modulus~\cite{gidneyekera} to under a million~\cite{gidney25}. None of this work measures how much Bitcoin supply sits behind visible keys, or separates coins that can still migrate from coins that cannot.
+
+\subsection{Proofs of reserves and liabilities}\label{sec:5.5}
+
+Provisions~\cite{dagher} was the first privacy-preserving proof of solvency for Bitcoin exchanges. Most proofs of liabilities use a summation Merkle tree, and its simplest form is unsound: when a node hashes only its parent's sum, a prover can move value between siblings, and Hu et al.~\cite{hu} show an exchange can then pass with only one account in its proof. Chalkias et al.~\cite{chalkias} found this and weaker hashing in proofs published by large exchanges, and DAPOL+~\cite{ji} gives a scheme with provable security and privacy. All of these prove how much a custodian holds or owes. None says whether its coins are quantum-exposed, and the usual signature-based proof of reserves makes them exposed (Section~\ref{sec:7.2}).
+
+\subsection{Anomaly detection on chain}\label{sec:5.6}
+
+Behavioural analysis of Bitcoin rests on address clustering, chiefly the common-input heuristic of Meiklejohn et al.~\cite{meiklejohn}. Pham and Lee~\cite{pham} apply k-means, Mahalanobis distance and one-class support vector machines to the transaction graph to flag suspicious users and transactions. Such detectors look for unusual activity in general and are not calibrated against a named attacker. The Q-Day Canary targets one threat, a key-breaking sweep, and reports its detection delay and false-alarm rate against it.
+
+\section{Measuring exposure: the Quantum Exposure Index}\label{sec:6}
+
+The QEI measures the share of Bitcoin's supply that sits behind a visible public key \textbf{and} whose owner is unlikely to move it in time. It comes with two companion measures: one for exposure that owners can still fix, and one for how much an attacker of given strength could take.
+
+\subsection{Notation}\label{sec:6.1}
+
+\begin{itemize}
+\item $U_t$: the set of unspent outputs (UTXOs) at block height or time t; $S_t$ = total supply at t.
+\item $v_u$: value of output u in BTC.
+\item $x_u(t) \in \{0, 1\}$: 1 if the public key that controls u is visible on-chain at t, by the rules in Section~\ref{sec:2.2} and Section~\ref{sec:8.2}.
+\item $d_u(t)$: dormancy, the time since the key controlling u last signed a transaction (since creation if it never has).
+\item K: a distinct public key; $V_K(t)$ = total exposed value controlled by K.
+\end{itemize}
+
+\subsection{Raw exposure}\label{sec:6.2}
+
+\begin{equation}
+\mathrm{QEI}^{\text{raw}}_t = \frac{1}{S_t} \sum_{u \in U_t} v_u \, x_u(t)
+\end{equation}
+
+This is the quantity the counts in Section~\ref{sec:5.1} estimate, stated with explicit rules.
+
+\subsection{Stranded exposure (the headline index)}\label{sec:6.3}
+
+An owner who is alive and holds their keys can move coins to a fresh hashed address, or later to a post-quantum output. Coins whose keys are lost, or whose owners are inactive, cannot be moved. Let $m(d)$ be the probability that an output dormant for time d will not be migrated:
+
+\begin{equation}
+m(d) = 1 - 2^{-d/h}
+\end{equation}
+
+where h is a half-life parameter: an output dormant for h years is treated as 50\% likely to be stranded. The headline index weights exposed value by that probability:
+
+\begin{equation}
+\mathrm{QEI}_t = \frac{1}{S_t} \sum_{u \in U_t} v_u \, x_u(t) \, m\big(d_u(t)\big)
+\end{equation}
+
+The migratable remainder is QEI-raw minus QEI: exposure that disappears if active owners act. The baseline is h = 5 years, with sensitivity runs at h = 2, 10 and 15. A step variant (stranded if dormant over 10 years) will be reported for readers who prefer no free parameter.
+
+\subsection{Capability-indexed value at risk}\label{sec:6.4}
+
+A real attacker would break keys one at a time, largest balances first. Sort exposed keys by value, $V_{(1)} \ge V_{(2)} \ge \dots$. For an attacker that can break $r$ keys per day for $T$ days:
+
+\begin{equation}
+\mathrm{VaR}^{Q}_t(r, T) = \frac{1}{S_t} \sum_{i=1}^{\lfloor rT \rfloor} V_{(i)}(t)
+\end{equation}
+
+This turns an abstract ``Q-Day'' into a curve: how much supply is lost after one key, 100 keys, or 10,000 keys broken. Computing it over stranded value only gives the loss if active owners react immediately once attacks begin.
+
+\textbf{Calibrating the break rate.} The resource estimates in Section~\ref{sec:3.3} translate into three attacker scenarios, each for a single machine; r scales with the number of machines:
+
+\begin{table}[!t]
+\centering
+\caption{Attacker scenarios calibrated from the resource estimates}
+\label{tab:scenarios}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{LLL}
+\hline
+\textbf{Scenario} & \textbf{Basis} & \textbf{Keys per day (r)} \\
+\hline
+Early machine & Webber et al.~\cite{webber}: $\sim$13M qubits, 1 day per key & 1 \\
+Faster machine & Webber et al.~\cite{webber}: $\sim$317M qubits, 1 hour per key & 24 \\
+Modular or optimised & Litinski~\cite{litinski}: 10 min per key; Babbush et al.~\cite{babbush}: minutes with under 500,000 qubits & 144 or more \\
+\hline
+\end{tabularx}
+\end{table}
+
+$\mathrm{VaR}^{Q}$ will be reported for one week, one month and one year under each scenario, so readers can see the supply at stake as hardware improves rather than a single Q-Day number.
+
+\subsection{Concentration and short-range flow}\label{sec:6.5}
+
+\begin{itemize}
+\item \textbf{Concentration}: the Herfindahl index of $V_K$ across exposed keys. High concentration means a few breaks would move a large share of supply.
+\item \textbf{Short-range flow}: $F_t$ = value per day spent from outputs whose keys were hidden until that spend. It measures the exposure that only a fast attacker, working within the mempool window, could exploit.
+\end{itemize}
+
+\subsection{Migration priority}\label{sec:6.6}
+
+Two rankings follow from the same data:
+
+\begin{enumerate}
+\item \textbf{For owners and custodians}: rank keys by $V_K\,(1 - m(d_K))$, large exposed balances whose owners are active and can move now.
+\item \textbf{For protocol policy}: rank by $V_K\, m(d_K)$, large stranded balances. This is the supply at stake in debates about freezing or sunsetting vulnerable outputs, such as the BIP-361 proposal.
+\end{enumerate}
+
+\section{Defences: detecting theft and proving readiness}\label{sec:7}
+
+Until migration is complete, two questions will recur whenever old coins move or a custodian is asked about its exposure: is this a theft, and are these coins safe? This section gives each a measurable answer.
+
+\subsection{The Q-Day Canary: telling theft from migration}\label{sec:7.1}
+
+The first sign of a working quantum attack will be exposed coins moving without their owners. Today markets cannot tell that apart from a long-dormant holder waking up, so any report of early-era coins moving, true or not, can only be met with speculation, and in a market as leveraged as the one in Appendix~\ref{sec:A}, speculation is costly. The canary scores every block for the pattern a key-breaking attacker would leave.
+
+An owner migrating coins behaves like one entity: it spends outputs it has spent together before, at its usual fee level, often in one era of script types. A quantum attacker breaks unrelated keys and sweeps them. The detector uses six features per time window w (seven days in our tests):
+
+\begin{enumerate}
+\item \textbf{Dormant exposed outflow}: value moved from exposed outputs dormant more than 10 years, against its historical baseline.
+\item \textbf{Unrelated co-spending}: outputs spent together in one transaction, or sent to one destination, that no earlier transaction ever linked. Owners rarely merge wallets they have never merged before; an attacker has no reason not to.
+\item \textbf{Value-ordered breaking}: whether the keys spent follow descending balance, as the $\mathrm{VaR}^{Q}$ model predicts.
+\item \textbf{Cross-era spread}: how many distinct mining eras (by year of creation) the swept outputs come from.
+\item \textbf{Destination convergence}: how many swept outputs end at a small set of fresh addresses.
+\item \textbf{Owner breadth}: how many distinct inferred owners (by coinbase-miner clustering and the common-input heuristic) have dormant exposed outputs of at least 10 BTC moving in the window. A waking holder is one owner; an attacker breaking keys is many. This sixth feature was added after the simulation in Section~\ref{sec:9.1} showed that the first five cannot see an attacker who sweeps early coinbase outputs one at a time.
+\end{enumerate}
+
+The canary score is the anomaly score of these features against their 2009--2026 distribution:
+
+\begin{equation}
+C_w = \sum_{j=1}^{6} \beta_j \, z_j(w), \qquad \text{alarm if } C_w > \tau_\alpha
+\end{equation}
+
+where $z_j$ is the robust z-score of feature j and $\tau_\alpha$ is set so that the historical false-alarm rate is at most $\alpha$ per year (for example one false alarm per decade). The weights $\beta_j$ are fitted on synthetic attacks: in this paper on the simulated population of Section~\ref{sec:9.1}, and in the full-chain run on attacks injected into the real chain history, random sets of exposed keys swept at several break rates r. The aim is a detector with a measured detection delay and false-alarm rate, rather than a judgement call made on social media.
+
+\subsection{Proof of Quantum Readiness}\label{sec:7.2}
+
+Investors in exchanges and spot ETFs have no way to check whether their coins sit behind visible keys. Proof-of-reserves already lets a custodian commit to its holdings in a Merkle-sum tree. PoQR adds one bit per output, the exposure flag $x_u$ from Section~\ref{sec:8.2}, and a second running sum:
+
+\begin{equation}
+\mathrm{PoQR} = \frac{\sum_{u \in R} v_u \, (1 - x_u)}{\sum_{u \in R} v_u}
+\end{equation}
+
+where R is the custodian's reserve set.
+
+\textbf{Proof-of-reserves can destroy what it is meant to show.} A conventional proof-of-reserves proves control by signing a message with each reserve key. For a hashed output (P2PKH, P2WPKH, P2SH, P2WSH) that signature publishes the public key, so the act of proving reserves moves the coins from hidden to exposed. A custodian that attests its reserves this way every quarter keeps its whole balance quantum-exposed. PoQR therefore has to prove ownership without revealing keys.
+
+\textbf{Construction.} PoQR has three parts:
+
+\begin{enumerate}
+\item \textbf{Public exposure commitment.} At each block N, the QEI pipeline publishes a Merkle root over every unspent output as (outpoint, value, exposure flag x). Anyone can recompute it from the chain, so it needs no trust in the publisher.
+\item \textbf{Custodian commitment.} The custodian builds a Merkle-sum tree over its reserve outputs. Each leaf carries a hiding commitment to the outpoint, its value v, and its hidden value $v(1 - x)$; internal nodes add both sums, as in Provisions~\cite{dagher}.
+\item \textbf{Zero-knowledge proof.} The custodian proves, without revealing outpoints or keys, that (a) each committed leaf is in the public exposure commitment at block N with the stated value and flag; (b) it knows the secret key behind each output, shown by a proof of knowledge of a key whose hash matches the output script rather than by a signature; and (c) the readiness inequality holds:
+\end{enumerate}
+
+\begin{equation}
+\sum_{u \in R} v_u (1 - x_u) - \theta \sum_{u \in R} v_u \ \ge\ 0
+\end{equation}
+
+for a published threshold $\theta$, for example 0.99. Part (b) is the same kind of key-knowledge statement as Project Eleven's BIP-32 proof (Section~\ref{sec:5.2}), and should use a post-quantum proof system so the attestation itself survives Q-Day.
+
+The result is a statement such as ``at block N, at least 99\% of reserves sit behind hidden keys, and proving it revealed none of them''.
+
+\textbf{Prototype.} We implement parts 1 and 2 and an auditor-mode check of statements (a) and (c) (\texttt{poqr.py}, tests in \texttt{test\_poqr.py}). Two details matter for soundness. Each node's hash commits to both children's hashes \emph{and} both pairs of sums, which closes the known Merkle-sum-tree flaw where a prover inflates one child's sum and deflates its sibling's; and odd levels are padded with a zero-sum node rather than a copy, which would count an output twice. The tests check that a custodian cannot relabel an exposed output as hidden (the public commitment pins the flag), cannot include an output absent at block N, and cannot pass a node whose hidden sum exceeds its total. Costs on one laptop core, pure Python, SHA-256:
+
+\begin{table*}[!t]
+\centering
+\caption{PoQR prototype costs (one laptop core, pure Python, SHA-256)}
+\label{tab:poqr}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{LLLLLLL}
+\hline
+\textbf{Reserve outputs} & \textbf{Public leaves} & \textbf{Public tree build (s)} & \textbf{Custodian tree build (s)} & \textbf{Public proof (bytes)} & \textbf{Custodian proof (bytes)} & \textbf{Verify one output (ms)} \\
+\hline
+10$^{3}$ & 1.0 $\times$ 10$^{5}$ & 0.9 & <0.1 & 544 & 480 & 0.04 \\
+10$^{4}$ & 1.1 $\times$ 10$^{5}$ & 0.8 & 0.1 & 544 & 672 & 0.05 \\
+10$^{5}$ & 2.0 $\times$ 10$^{5}$ & 1.3 & 1.2 & 576 & 816 & 0.16 \\
+10$^{6}$ & 2.0 $\times$ 10$^{6}$ & 17.6 & 13.5 & 672 & 960 & 0.23 \\
+\hline
+\end{tabularx}
+\end{table*}
+
+Synthetic outputs with 5\% of reserve value exposed. Proofs grow with the logarithm of the set: for a full UTXO set of order 10$^{8}$ outputs the public path is 27--28 hashes (under 1 KB). Building the public commitment for the whole chain is therefore a matter of minutes per block, cheap enough for the QEI pipeline to publish at every block.
+
+\textbf{What remains.} Part 3 replaces the auditor with a zero-knowledge proof. Per reserve output the circuit must evaluate about 28 SHA-256 compressions for the public path, $\log_2 n + 1$ for the custodian path (21 at n = 10$^{6}$), and one key-knowledge statement: a secp256k1 scalar multiplication followed by SHA-256 and RIPEMD-160 for P2PKH and P2WPKH outputs. The scalar multiplication dominates, and it is the same statement Project Eleven's BIP-32 prototype proves; building part 3 on a hash-based (post-quantum) proof system is the main engineering task left. The readiness scores of exchanges and ETF custodians from their publicly attributed addresses (exhibit E11) need only part 1 and the on-chain data, and are computed in the BigQuery pass.
+
+\section{Data and methodology}\label{sec:8}
+
+The QEI is designed to be computed in one chronological pass over every Bitcoin block, from genesis to a fixed December 2026 cutoff height, and the event study uses public market data around 3 December 2026.
+
+\subsection{Data sources}\label{sec:8.1}
+
+\begin{table*}[!t]
+\centering
+\caption{Data sources}
+\label{tab:data}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{LLLL}
+\hline
+\textbf{Data} & \textbf{Source} & \textbf{Use} & \textbf{Cost} \\
+\hline
+Full block history & Own Bitcoin Core node (about 600 GB of chain data) or the BigQuery public dataset \texttt{crypto\_bitcoin} & Exposure, dormancy, values & Free: BigQuery sandbox without billing (1 TB of queries a month), or a pruned node \\
+Spot prices, 1-minute & Coinbase Exchange public API & Returns & Free \\
+Liquidations, open interest, funding & Kraken Futures analytics API (used); Deribit funding; CoinGlass figures via CoinDesk. Binance and Bybit block access from the author's location and are not used & Leverage decomposition & Free \\
+US spot ETF flows & Issuer disclosures & Flow control & Free \\
+Advisory and research timestamps & NSA release; ONCD, NSA and CISA joint statement; Anthropic and OpenAI statements & Event time 0 & Free \\
+\hline
+\end{tabularx}
+\end{table*}
+
+\subsection{Exposure classification}\label{sec:8.2}
+
+The pass keeps the live UTXO set, an index of UTXOs by locking script, and a set H of hashed scripts whose public keys have been revealed. For each block, in order:
+
+\begin{enumerate}
+\item \textbf{Inputs.} For each spent output, add its locking-script hash to H and record the block time as that key's last signature. Every unspent output sharing that script hash flips to exposed (x = 1).
+\item \textbf{Outputs.} A new output is exposed at creation if it is P2PK, bare multisig or P2TR, or if its script hash is already in H (address reuse).
+\item \textbf{Snapshot.} At the end of each day, compute QEI-raw, QEI, $\mathrm{VaR}^{Q}$, concentration and short-range flow from the live set.
+\end{enumerate}
+
+The edge cases where published counts likely diverge are fixed as follows. A Taproot output spent only through the script path still counts as exposed, because its output key is visible. A P2SH-wrapped SegWit output is classified by what its spend reveals. Outputs that are provably unspendable (OP\_RETURN) are excluded from $S_t$.
+
+\subsection{Dormancy}\label{sec:8.3}
+
+Dormancy is measured per locking script, the closest on-chain proxy for one owner. Clustering by the common-input heuristic, which groups addresses spent together, is run as a robustness check; it can merge exchange wallets and so overstates activity for large custodians.
+
+\subsection{Canary backtest and PoQR prototype}\label{sec:8.4}
+
+The canary is first studied in simulation (Section~\ref{sec:9.1}): a synthetic dormant supply with legitimate miner wake-ups and migration waves, and three attackers (naive, stealthy and flat) injected at 1 to 100 keys a day, which fixes the feature set and gives detection delay at a false-alarm rate of one per decade. The full-chain run will then replay it block by block over 2009--2026 to record every historical alarm and its cause, such as known exchange consolidations or early-miner wake-ups, and synthetic attacks are injected into the real history at the same rates. PoQR is prototyped (Section~\ref{sec:7.2}); the same pass will apply it to the publicly attributed cold-wallet addresses of large exchanges and spot-ETF custodians and report each one's readiness score (exhibit E11).
+
+\subsection{Reproducibility}\label{sec:8.5}
+
+The cutoff block height, classifier code and daily index series will be released together, so any reader can recompute the QEI and audit each rule in Section~\ref{sec:8.2}.
+
+\section{Results}\label{sec:9}
+
+This section reports what can be computed before the full-chain run. The post-quantum size and migration figures are in Sections~\ref{sec:4.3} and~\ref{sec:4.4}, the PoQR prototype costs in Section~\ref{sec:7.2}, and the market evidence in Appendix~\ref{sec:A}. The on-chain exhibits (Section~\ref{sec:9.2}) wait on the full-chain run described in Section~\ref{sec:8.2}.
+
+\subsection{Canary in simulation}\label{sec:9.1}
+
+The full-chain backtest (Section~\ref{sec:8.4}) waits on the on-chain data. To learn what the detector can and cannot see before then, we ran it on a synthetic population shaped like Bitcoin's dormant exposed supply: about 1,000 large reused-address keys, 30,000 early 50-BTC pay-to-public-key coinbase outputs held by 300 miners, and 20,000 small outputs. Legitimate activity includes the hard cases: early miners consolidating coinbase outputs that were never linked before, large holders waking up, and migration waves in which one entity moves up to 200 of its own keys from several eras. We set the threshold so that 200 years of background raise at most one alarm episode per decade, then injected three attackers, starting on a random background, 100 times each:
+
+\begin{itemize}
+\item \textbf{Naive}: breaks the r most valuable remaining keys a day and sweeps them in batches to one address.
+\item \textbf{Stealthy}: picks r keys at random from the top 5r, one per transaction, a fresh address for each.
+\item \textbf{Flat}: ignores the large keys and breaks r early 50-BTC coinbase outputs from random miners, one per transaction, a fresh address for each: the quiet way to take Satoshi-era coins.
+\end{itemize}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{fig3_canary}
+\caption{Q-Day Canary in simulation: share of 100 simulated attacks per row detected within 30 days at one false alarm per decade, with the five features as first designed and with owner breadth added (canary\_sim.py; 200 simulated background years).}
+\label{fig:3}
+\end{figure}
+
+With the five features as first designed, the canary catches value-seeking attackers within a day at 10 or more keys a day, but \textbf{misses the flat attacker at every rate}, even 100 keys (5,000 BTC) a day for a year. Each flat sweep looks like one early miner moving one coinbase output; nothing in the five features counts how many unrelated holders are waking up at once. Adding owner breadth fixes this: with six features and fitted weights, every attack at 3 or more keys a day is caught within 4 days, at the same false-alarm rate.
+
+\begin{table}[!t]
+\centering
+\caption{Canary detection delay in simulation (six features, fitted weights)}
+\label{tab:canary}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{LLLL}
+\hline
+\textbf{Attacker, keys/day} & \textbf{Median delay (days)} & \textbf{90th percentile (days)} & \textbf{Keys broken before the alarm (median)} \\
+\hline
+Naive, 1 & 3 & 4 & 4 \\
+Stealthy, 1 & 3 & 4 & 4 \\
+Flat, 1 & 31 & 102 & 32 \\
+Flat, 3 & 4 & 4 & 15 \\
+Any attacker, 10 or more & 0--1 & 0--1 & 10--30 \\
+\hline
+\end{tabularx}
+\end{table}
+
+Six features, fitted weights.
+
+The floor is a flat attacker breaking about one key a day: half are caught within a month, the rest within about 100 days, by which time some 30 to 100 coinbase outputs (1,500 to 5,000 BTC) are gone. Below that rate a quantum thief is indistinguishable from the normal trickle of early miners waking up, and no on-chain detector built on behaviour alone can do better. That is itself useful to a market: it bounds how much can leave unnoticed, and the break rates calibrated in Section~\ref{sec:6.4} run from 1 to more than 144 keys a day, so every machine but the slowest sits above the floor.
+
+\textbf{Caveats.} The population and activity rates are synthetic, so the delays are indicative; the full-chain run replaces both with history. The fitted weights were trained on the same three attacker types (different random seeds), so they are optimistic against an attacker who adapts. The equal-weight six-feature score, which uses no training, is the conservative reading: it still catches the flat attacker within 30 days in 65\% of runs at 3 keys a day and 90\% at 30. The value lost before the alarm depends on how large the top keys are in the synthetic pool, so we report keys broken as the portable measure.
+
+\subsection{Planned exhibits}\label{sec:9.2}
+
+\begin{table*}[!t]
+\centering
+\caption{Planned exhibits}
+\label{tab:exhibits}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{LLLL}
+\hline
+\textbf{\#} & \textbf{Exhibit} & \textbf{Question it answers} & \textbf{Status} \\
+\hline
+E1 & QEI-raw, QEI and migratable exposure, daily, 2009 to Dec 2026 (line chart) & How exposure grew, and how much of it is stranded & Awaiting data \\
+E2 & Exposed supply by script type over time (stacked area) & Whether P2PK, address reuse or Taproot drives exposure now & Awaiting data \\
+E3 & Reconciliation with Glassnode and Project Eleven & Which classification rules explain the 6.04M--7.22M BTC spread & Awaiting data \\
+E4 & $\mathrm{VaR}^{Q}$ curve: supply share lost against keys broken (log x-axis) & How much an attacker gets from the first 1, 100 and 10,000 keys & Awaiting data \\
+E5 & QEI sensitivity to half-life h = 2, 5, 10, 15 years & How much the headline depends on the dormancy assumption & Awaiting data \\
+E6 & BTC abnormal returns around time 0, with liquidation volume & H1 and H3 & Done (Appendix~\ref{sec:A.2}, \ref{sec:A.3}, \ref{sec:A.5}) \\
+E7 & Cross-asset abnormal return against raw and stranded exposure share & H2 & Price side done (Appendix~\ref{sec:A.4}, Fig.~\ref{fig:A2}); exposure shares await BigQuery \\
+E8 & Exposed vs matched unexposed outputs moved per day, before and after 3 Dec & H4 & Awaiting data \\
+E9 & Top-50 migration-priority keys, owner view and policy view & Which coins should move first & Awaiting data \\
+E10 & Canary score 2009--2026 with every historical alarm labelled, plus detection delay against injected attacks & Can a quantum sweep be told apart from migration, how fast, and how often does it cry wolf & Simulation done (9.1, Fig.~\ref{fig:3}); full-chain backtest awaits BigQuery \\
+E11 & PoQR scores for large exchanges and ETF custodians, with proof size and time & How quantum-ready the biggest holders are, and whether proving it is cheap enough to publish & Proof size and time done (7.2); custodian scores await BigQuery \\
+\hline
+\end{tabularx}
+\end{table*}
+
+\section{Discussion and limitations}\label{sec:10}
+
+The answer to the question this paper starts from is: yes, but not yet, and only for some keys. Shor's algorithm breaks every visible secp256k1 key; no machine able to run it exists; and keys that have never been revealed are out of reach even of that machine, except in the minutes after they are spent. The post-quantum replacements are strong enough as far as anyone has shown. Their problem is size, and Bitcoin's is migration. The QEI is a lower bound on the exposure that migration must remove and depends on a dormancy assumption.
+
+\textbf{What the index is for.} Exchanges, ETF issuers and custodians could publish their own QEI alongside proof-of-reserves, showing how much of their holdings sits behind visible keys. Protocol developers can use the stranded share and the $\mathrm{VaR}^{Q}$ curve to judge how urgent BIP-360, and any freeze or sunset of vulnerable outputs, really is. If H2 holds for stranded exposure (Appendix~\ref{sec:A.4}), the index also explains part of a price move, which makes it useful to risk teams.
+
+\textbf{What holders and custodians can do now.} Keep coins at addresses that have never spent and have never been reused; spend whole outputs rather than leaving change at a revealed address; avoid sharing extended public keys; and prove reserves without signatures, as PoQR does, because a signed proof-of-reserves reveals the keys it covers. None of this needs a protocol change. It removes long-range exposure entirely, leaving only the short-range window at spend time, which needs a far faster machine (Section~\ref{sec:3.4}), until a post-quantum output type activates.
+
+\textbf{Limitations.}
+
+\begin{itemize}
+\item \textbf{Lower bound.} Keys leaked off-chain (shared xpubs, wallet software, Lightning partners) are invisible to the classifier.
+\item \textbf{Dormancy is not loss.} Long-term holders who keep keys safely look the same as lost wallets until they move. The half-life sensitivity runs (Exhibit E5) bound this error, but cannot remove it.
+\item \textbf{Owner versus script.} One owner can control many scripts, and one exchange script can hold many owners' coins. Clustering helps but is noisy.
+\item \textbf{The attacker model is simple.} $\mathrm{VaR}^{Q}$ assumes a constant break rate and largest-first targeting. A real attacker might prefer dormant coins, whose theft is noticed later.
+\item \textbf{One event (Appendix~\ref{sec:A}).} The event study rests on a single sell-off, mixed with weak macro conditions and ETF outflows during 2026, so causal claims are stated cautiously. Prices come from one exchange (Coinbase), the normal model is a constant mean rather than a market model, and the time of day of the 2 December releases is not confirmed, so the onset lag is measured in hours, not minutes.
+\item \textbf{Ethereum comparison (Appendix~\ref{sec:A}).} Ethereum's account model differs from Bitcoin's UTXO model, so cross-asset exposure figures are only approximately comparable.
+\end{itemize}
+
+\section{Conclusion}\label{sec:11}
+
+Can quantum computers hack Bitcoin's keys? A large enough one can recover any secp256k1 secret key from its public key. None exists: 2026 hardware is one to two orders of magnitude short of the attack, although published estimates of the machine needed have fallen about 25-fold in four years. Coins whose public key has never appeared on chain are out of reach except in the minutes after they are spent. The post-quantum signatures that would replace today's have no known quantum or classical break; they would cost Bitcoin 71--98\% of its block capacity per payment and months of block space to migrate. The December 2026 sell-off, a third of Bitcoin's value in three days on warnings that broke no key, shows what uncertainty about these questions already costs.
+
+For the years before migration is complete, this paper supplies three instruments:
+
+\begin{itemize}
+\item the \textbf{QEI} and its value-at-risk curve, which say how much supply is exposed, how much is stranded, and how fast an attacker could take it;
+\item the \textbf{Q-Day Canary}, which turns ``old coins are moving'' from a rumour into a calibrated alarm;
+\item \textbf{Proof of Quantum Readiness}, which lets exchanges, custodians and ETFs show investors their readiness instead of asserting it.
+\end{itemize}
+
+Together they give protocol developers a basis for urgency, custodians a migration order, and investors something to price. The classifier, daily index and canary will be released as open data so that the index can be published continuously, not computed once.
+
+\section*{Data and Code Availability}
+All inputs are public, and all sources were checked on 6 December 2026. The exposure classifier (a full-chain replay for a local node, with unit tests of every rule in Section~\ref{sec:8.2}), the BigQuery queries for the monthly series and the current snapshot, the event-study scripts and the one-minute price data, the post-quantum fit calculator (pq\_fit.py, Section~\ref{sec:4.3}), the Canary simulator (canary\_sim.py, Section~\ref{sec:9.1}) and the PoQR reference implementation with its tests (poqr.py, test\_poqr.py, Section~\ref{sec:7.2}) are available under the MIT licence at \url{github.com/goutham0/quantum-bitcoin-exposure}; the cutoff block height and the daily index series will be added there after the full-chain run. No proprietary data are required to reproduce any result.
+
+\appendices
+\section{The December 2026 market reaction}\label{sec:A}
+
+This appendix reports the market side of the episode in Section~\ref{sec:3.5}. It is evidence that the quantum threat is already taken seriously, not the paper's subject: the sell-off came with no broken key and no practical attack. The data and methods are in Section~\ref{sec:8.1} and the code in event\_study.py, fetch\_derivs.py, leverage\_test.py and robustness.py.
+
+\subsection{Method}\label{sec:A.1}
+
+The shock arrived in stages, so the study uses three event times: the NSA advisory (dated 1 December), the NSA press release and joint statement (2 December), and the two days of selling (3--4 December). The window runs to 6 December. Four hypotheses are tested:
+
+\begin{enumerate}
+\item \textbf{H1, abnormal return.} Daily BTC returns against a constant-mean model fit on the prior 60 days, with t-statistics on cumulative abnormal returns, and one-minute data to time the onset and the sharpest moves. The planned robustness check is a market model with Nasdaq-100 futures and the dollar index as controls, testing whether the drop exceeds what risk assets explain.
+\item \textbf{H2, exposure pricing.} Across assets, regress each asset's cumulative abnormal return on its raw exposure share, controlling for beta, liquidity and leverage (open interest over market cap). UTXO chains (BTC, BCH, LTC, DOGE) use the same classifier; for Ethereum, an account counts as exposed once it has sent a transaction. If exposure was priced, more-exposed assets should have fallen further.
+\item \textbf{H3, leverage.} Regress five-minute spot returns on liquidation volume, open-interest change and net taker selling from Kraken Futures, with Newey-West standard errors, and compare November with 3--5 December. This separates forced selling from news-driven selling.
+\item \textbf{H4, migration response.} A difference-in-differences comparison of how often exposed and matched unexposed outputs moved in the weeks after 3 December. Matching is on value, age and script era. A significant gap would show owners migrating on their own.
+\end{enumerate}
+
+\subsection{The sell-off: a delayed, two-stage crash}\label{sec:A.2}
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figA1_btc_hourly}
+\caption{Coinbase BTC-USD hourly closes, 28 Nov.--5 Dec. 2026 (UTC). The time of day of the 2 Dec. releases is not confirmed.}
+\label{fig:A1}
+\end{figure}
+
+The NSA release and joint statement came on 2 December, yet that day's abnormal return was only $-$0.7\% (z = $-$0.4). Selling began around 04:00 UTC on 3 December and came in two waves: a 6.4\% fall in the hour to 09:53 UTC on 3 December, then an 11.7\% fall in the hour to 23:08 UTC on 4 December, the largest one-hour drop in the sample. The trough was \$40,811 at 13:09 UTC on 5 December, 33.6\% below the 1--2 December high.
+
+\begin{table*}[!t]
+\centering
+\caption{Daily BTC returns and abnormal returns, 1--5 Dec. 2026}
+\label{tab:daily}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{LLLLLLLL}
+\hline
+\textbf{Day (UTC)} & \textbf{Return} & \textbf{Abnormal return} & \textbf{z} & \textbf{Cumulative from 1 Dec} & \textbf{t} & \textbf{Volume vs median} & \textbf{Realised volatility vs median} \\
+\hline
+1 Dec & +0.15\% & +0.74\% & +0.4 & +0.74\% & +0.4 & 1.7$\times$ & 1.3$\times$ \\
+2 Dec & $-$1.29\% & $-$0.71\% & $-$0.4 & +0.03\% & +0.0 & 1.4$\times$ & 1.1$\times$ \\
+3 Dec & $-$10.37\% & $-$10.36\% & $-$5.1 & $-$9.82\% & $-$3.0 & 10.5$\times$ & 4.0$\times$ \\
+4 Dec & $-$13.86\% & $-$14.33\% & $-$7.1 & $-$21.85\% & $-$6.1 & 9.7$\times$ & 4.6$\times$ \\
+5 Dec & $-$5.32\% & $-$4.88\% & $-$2.4 & $-$25.57\% & $-$6.6 & 8.9$\times$ & 4.9$\times$ \\
+\hline
+\end{tabularx}
+\end{table*}
+
+Data: Coinbase BTC-USD one-minute candles, 1 October to 6 December 2026 (95,041 candles). Constant-mean model estimated on 2 October to 30 November (mean $-$0.59\% a day, standard deviation 2.01\%); the largest daily fall in that window was $-$6.0\%. Volume and realised volatility are relative to the October--November daily median.
+
+\textbf{What this shows.} The one-day lag fits a market that absorbed the warnings slowly, then sold as the story spread through Asian and European trading hours. The second wave, the sharpest hour of the episode, came more than two days after the statement with no new official news found, which is the signature of forced liquidation rather than fresh information. CoinGlass figures~\cite{cd3,cd4} of about \$8.3B net futures selling against \$349M spot point the same way. Appendix~\ref{sec:A.3} tests this directly.
+
+\subsection{Leverage: forced deleveraging in the sharpest moves}\label{sec:A.3}
+
+The crash's worst five-minute moves were liquidation flushes: futures open interest fell by up to 7.8\% within five minutes while liquidations ran at 10.7 times their November rate. Taker selling explains 43\% of five-minute return variance during the event, against 23\% in November.
+
+\begin{table*}[!t]
+\centering
+\caption{Five largest liquidation intervals on Kraken Futures, 3--5 Dec. 2026}
+\label{tab:liq}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{LLLLL}
+\hline
+\textbf{Five minutes to (UTC)} & \textbf{Liquidated (BTC)} & \textbf{Coinbase spot return} & \textbf{Open interest change} & \textbf{Net taker selling (BTC)} \\
+\hline
+3 Dec 12:15 & 220.8 & $-$0.75\% & $-$0.17\% & 265 \\
+4 Dec 23:10 & 218.8 & $-$5.73\% & $-$5.97\% & 581 \\
+4 Dec 22:50 & 209.4 & $-$3.03\% & $-$4.82\% & 381 \\
+3 Dec 09:55 & 156.4 & $-$1.73\% & $-$7.75\% & 153 \\
+4 Dec 07:55 & 78.5 & $-$1.14\% & +1.64\% & 248 \\
+\hline
+\end{tabularx}
+\end{table*}
+
+The five largest liquidation intervals on Kraken Futures, 3--5 December. Three of them overlap the two worst hours identified in Appendix~\ref{sec:A.2}.
+
+Regression of five-minute spot returns (\%) on Kraken liquidation volume, open-interest change and net taker selling, each in November standard deviations, with Newey-West standard errors (12 lags):
+
+\begin{table}[!t]
+\centering
+\caption{Five-minute return regression, November against the event}
+\label{tab:regress}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{LLL}
+\hline
+\textbf{Coefficient} & \textbf{November (n = 8,639)} & \textbf{3--5 December (n = 864)} \\
+\hline
+Liquidations & $-$0.003 (t = $-$0.5) & +0.004 (t = +0.8) \\
+Open-interest change & +0.003 (t = +0.6) & +0.054 (t = +3.0) \\
+Net taker selling & $-$0.082 (t = $-$9.9) & $-$0.149 (t = $-$8.9) \\
+R$^{2}$ & 0.23 & 0.43 \\
+\hline
+\end{tabularx}
+\end{table}
+
+\textbf{Reading.} In November open-interest changes say nothing about returns; during the event they do (t = 3.0): prices fell when positions were being closed, the signature of deleveraging. The effect of taker selling nearly doubles. Liquidation volume has no separate effect once taker flow is included, because liquidations are executed as taker sells and so are already counted there. Over 3--5 December, the 5.9\% of intervals with liquidations above the November 99th percentile carried 18.1\% of all downward price movement. Kraken's open interest still ended 5 December 9.0\% above its 2 December level, so leverage was flushed in bursts and rebuilt between them rather than unwound once. Funding shows who rebuilt it: the mean 8-hour funding rate on Deribit's BTC perpetual moved from +0.0014\% in November and +0.0001\% on 1--2 December to $-$0.043\% on 3--5 December, meaning short sellers were paying to hold positions. Long positions were liquidated in the flushes and new short positions opened between them.
+
+H3 is supported in its sharpest form: the largest moves were forced, not informed. Two caveats apply. Kraken Futures is one venue, with about 2,300 BTC of open interest, and its liquidations are a sample of the market-wide total that CoinGlass reports. Kraken documents its aggressor differential as buy minus sell for its spot interface, but on this futures endpoint positive values move with falling prices (correlation $-$0.63 with Kraken's own five-minute futures returns), so we read positive values as net taker selling.
+
+Data: Kraken Futures public analytics API, PF\_XBTUSD, five-minute buckets, 1 November to 5 December 2026; Coinbase BTC-USD one-minute candles aggregated to five minutes.
+
+\subsection{Cross-asset reaction}\label{sec:A.4}
+
+If the market had priced quantum risk in proportion to how much of each chain's supply has a visible public key, the most exposed chains would have fallen most. Solana is the clearest test: a Solana address \emph{is} an Ed25519 public key, so by construction 100\% of its supply is exposed to Shor's algorithm, against roughly a third of Bitcoin's. Ethereum and XRP sit in between: their addresses are hashes, but an account reveals its key with its first signed transaction, and active accounts sign often. Litecoin, Bitcoin Cash and Dogecoin are UTXO chains with Bitcoin's hashed-address design; Bitcoin Cash also inherits every Bitcoin output created before its August 2017 fork, including the early pay-to-public-key coins that dominate Bitcoin's stranded supply.
+
+\begin{table*}[!t]
+\centering
+\caption{Cross-asset reaction, 1--5 Dec. 2026}
+\label{tab:cross}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{LLLLLLL}
+\hline
+\textbf{Coin} & \textbf{Address model} & \textbf{CAR 1--5 Dec} & \textbf{t} & \textbf{Raw return} & \textbf{Beta to BTC} & \textbf{Kraken OI change, 2--5 Dec} \\
+\hline
+BTC & UTXO, hashed & $-$25.6\% & $-$6.6 & $-$27.7\% & 1 & +9.0\% \\
+ETH & account & $-$16.9\% & $-$3.0 & $-$20.2\% & 1.28 & +4.7\% \\
+SOL & address = public key & $-$18.7\% & $-$3.3 & $-$22.0\% & 1.20 & $-$9.0\% \\
+XRP & account & $-$18.7\% & $-$3.3 & $-$21.8\% & 1.17 & $-$8.8\% \\
+LTC & UTXO, hashed & $-$23.7\% & $-$3.9 & $-$26.5\% & 1.16 & +6.7\% \\
+BCH & UTXO, hashed (shares BTC's pre-2017 history) & $-$23.5\% & $-$3.6 & $-$25.8\% & 1.08 & $-$7.6\% \\
+DOGE & UTXO, hashed & $-$21.9\% & $-$3.7 & $-$24.9\% & 1.26 & +22.6\% \\
+\hline
+\end{tabularx}
+\end{table*}
+
+CAR: constant-mean model on 60 days of daily returns (as in A.2). Beta: OLS of each coin's daily return on BTC's, 2 October to 30 November. Open-interest change on the Kraken Futures perpetual, 2 Dec 00:00 to 5 Dec 23:55 UTC.
+
+Every coin fell significantly, but the ranking is the reverse of what exposure share predicts. BTC, the least exposed by design, had the largest abnormal return. Over October and November each altcoin moved 1.1--1.3 times as much as BTC on an average day; in this event every one of them fell \emph{less} than BTC (Fig.~\ref{fig:A2}).
+
+\begin{figure}[!t]
+\centering
+\includegraphics[width=\columnwidth]{figA2_beta_gap}
+\caption{Return of each altcoin over 1--5 Dec. 2026 minus beta $\times$ BTC's return, in percentage points, with beta from daily returns, 2 Oct.--30 Nov. Coinbase one-minute closes; computed by leverage\_test.py.}
+\label{fig:A2}
+\end{figure}
+
+The gap is largest for the account-model chains, ETH (+19.3 points, t 9.0), SOL and XRP, and smallest for the two UTXO chains closest to Bitcoin, LTC and BCH, where it is not significant. Dogecoin, also a UTXO chain, is the exception, at +12.5 points. The divergence opened early: by 18:00 UTC on 3 December BTC was down 11.4\% from its 30 November close while ETH had recovered to $-$4.0\% and SOL to $-$6.6\%, a day before the leverage cascade of 4--5 December (Appendix~\ref{sec:A.3}). Open interest gives no common story: it rose on BTC, LTC and DOGE and fell on SOL, XRP and BCH.
+
+\textbf{Reading.} With six altcoins this is a ranking, not a regression, and liquidity, index flows and ETF structure all differ across these assets. Still, the evidence rejects the simplest pricing rule, that a chain's price falls in proportion to its exposed share: SOL, fully exposed, fell less than its beta implied, while BTC fell most. It is consistent with the market pricing what the stranded QEI (Section~\ref{sec:6.3}) is built to measure: a large stock of old, dormant, exposed coins that no owner can migrate. That stock is specific to Bitcoin and to the forks that inherited its early history, and an attacker with a quantum computer would go for it first. The formal test (H2) replaces the address-model labels with each chain's measured stranded and raw exposure shares, which the BigQuery pass computes for BTC, BCH, LTC, DOGE and ETH (exhibit E7).
+
+\subsection{Robustness}\label{sec:A.5}
+
+The headline numbers rest on a short estimation sample (60 daily returns from the start of our 1-minute data) and on two modelling choices. Neither drives them.
+
+\textbf{Normal-return model.} Bitcoin's 1--5 December CAR is $-$25.6\% (t = $-$6.6) under the constant-mean model on 60 days, $-$24.5\% (t = $-$5.2) on the last 30 days, and $-$27.7\% (t = $-$7.0) with a zero mean. Using a robust scale (1.4826 $\times$ the median absolute deviation) in place of the standard deviation gives t = $-$7.9 and $-$5.6 for the two windows. The negative pre-event drift ($-$0.59\% a day) makes the constant-mean CAR the most conservative of the three.
+
+\textbf{Placebo windows.} None of the 56 overlapping five-day windows in the estimation sample comes close: the worst is $-$16.0\% (log return) and the 5th percentile $-$10.9\%, against $-$32.5\% for 1--5 December. The worst event day ($-$14.9\%, 4 December) is more than twice the worst day of the previous two months ($-$6.2\%, 14 November).
+
+\textbf{Beta gap.} The cross-asset result of Appendix~\ref{sec:A.4} survives a 30-day beta and hourly instead of daily returns (both estimated on data before 1 December):
+
+\begin{table}[!t]
+\centering
+\caption{Beta gap under alternative specifications (percentage points, $t$ in brackets)}
+\label{tab:betagap}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\columnwidth}{LLLL}
+\hline
+\textbf{Coin} & \textbf{Daily, 60 d} & \textbf{Daily, 30 d} & \textbf{Hourly, 60 d} \\
+\hline
+ETH & +19.3 (9.0) & +19.6 (7.3) & +15.6 (5.7) \\
+SOL & +14.7 (4.6) & +13.1 (3.5) & +14.9 (4.1) \\
+XRP & +13.8 (4.1) & +10.3 (2.4) & +11.3 (2.8) \\
+DOGE & +12.5 (3.5) & +9.3 (2.2) & +10.6 (2.6) \\
+LTC & +7.1 (1.6) & +3.2 (0.6) & +3.2 (0.6) \\
+BCH & +5.0 (0.9) & +0.4 (0.1) & +7.5 (1.3) \\
+\hline
+\end{tabularx}
+\end{table}
+
+Percentage points by which each coin's 1--5 December return beat beta $\times$ BTC's return; t-statistic in brackets.
+
+All eighteen gaps are positive. ETH, SOL, XRP and DOGE are significant at 5\% in every specification. LTC and BCH never are, so the two UTXO chains whose design and history are closest to Bitcoin's moved with it in every version of the test. The SOL gap is the most stable of all (13.1 to 14.9 points), which matters because SOL is the fully exposed case.
+
+\textbf{What we cannot rule out.} Spot prices come from one venue (Coinbase), so a venue-specific dislocation is possible, although the futures data in Appendix~\ref{sec:A.3} come from another venue (Kraken) and tell the same story. Spot ETF assets are far larger for BTC than for any altcoin, so part of the BTC-specific fall may be ETF redemption rather than a judgement on exposure; a later version can test this with daily flow data. With one event, no specification can separate ``the market priced stranded supply'' from ``the market sold the asset named in the headlines''; the stranded-share regression (E7) is the first step towards that.
+
+\subsection{What the market reaction shows}\label{sec:A.6}
+
+\textbf{What the sell-off shows.} The market did not price the warnings when they were published; it priced them a day later, and the worst hour came more than two days later. A shock with no measurable size, met by a market with heavy leverage, produced a crash larger than any single day in the previous 60. This is the strongest case for the instruments proposed here: a published QEI would have given traders a bounded number for the supply at risk, and a Canary with a known false-alarm rate would have answered ``are coins being stolen?'' with evidence rather than rumour. Whether such measurement would have reduced the fall cannot be tested on one event, but its absence is visible in the delay and the cascade.
+
+\textbf{What the cross-section shows.} The altcoins (Appendix~\ref{sec:A.4}) separate two readings of the same fear. If investors had asked ``how much of this chain could a quantum computer steal?'', Solana, with every address a public key, would have fallen hardest. It fell less than its beta implied, and BTC, with about a third of supply exposed, fell most. The asset that suffered is the one with a large, old, dormant stock of exposed coins whose owners are probably gone (the early pay-to-public-key outputs, including those attributed to Bitcoin's creator), and whose fate depends on a contested protocol decision: freeze them under a BIP-361-style sunset, or let the first quantum attacker take them. That is a governance and supply-overhang risk, not a per-key theft risk. It is what the stranded QEI separates from the raw count, and it argues that disclosure should report the two apart.
+\section*{Acknowledgment}
+The author used Claude (Anthropic), an AI assistant, to help draft and edit text, write and run the analysis code, and check references. The author reviewed and verified all content and takes full responsibility for it. Because the paper discusses results published by Anthropic (Sections~\ref{sec:3.5} and~\ref{sec:4.2}), readers should note this tool use. This work received no external funding, and the author declares no competing interests.
+
+\begin{thebibliography}{99}
+
+\bibitem{nsa} National Security Agency, ``NSA advises immediate transition to post-quantum cryptography to protect national security systems,'' press release, Dec. 2, 2026. (The advisory PDF, ``Immediate actions to push toward post-quantum,'' dated Dec. 1, 2026, could not be opened.)
+
+\bibitem{oncd} Office of the National Cyber Director, NSA, and CISA, ``Joint statement on recent advances in cryptographic and cybersecurity capabilities,'' Dec. 2, 2026.
+
+\bibitem{industry} Amazon, Anthropic, Apple, Cloudflare, Google, Meta, Microsoft, OpenAI, and Oracle, ``Joint statement on transition to post-quantum cryptography,'' Dec. 2, 2026.
+
+\bibitem{glassnode} Glassnode Research, ``Measuring Bitcoin's quantum-exposed supply,'' May 20, 2026.
+
+\bibitem{p11risq} Project Eleven, ``Bitcoin Risq List,'' accessed Dec. 6, 2026, at block 978,177; and ``hello yellowpages,'' Jun. 10, 2025.
+
+\bibitem{shor} P. W. Shor, ``Algorithms for quantum computation: Discrete logarithms and factoring,'' in Proc. 35th Annu. Symp. Found. Comput. Sci. (FOCS), Santa Fe, NM, USA, 1994, pp. 124--134.
+
+\bibitem{grover} L. K. Grover, ``A fast quantum mechanical algorithm for database search,'' in Proc. 28th Annu. ACM Symp. Theory Comput. (STOC), 1996, pp. 212--219, doi: 10.1145/237814.237866.
+
+\bibitem{aggarwal} D. Aggarwal, G. Brennen, T. Lee, M. Santha, and M. Tomamichel, ``Quantum attacks on Bitcoin, and how to protect against them,'' Ledger, vol. 3, 2018, doi: 10.5195/ledger.2018.127.
+
+\bibitem{roetteler} M. Roetteler, M. Naehrig, K. M. Svore, and K. Lauter, ``Quantum resource estimates for computing elliptic curve discrete logarithms,'' in Proc. ASIACRYPT, 2017, pp. 241--270.
+
+\bibitem{webber} M. Webber, V. Elfving, S. Weidt, and W. K. Hensinger, ``The impact of hardware specifications on reaching quantum advantage in the fault tolerant regime,'' AVS Quantum Sci., vol. 4, no. 1, Art. no. 013801, 2022.
+
+\bibitem{litinski} D. Litinski, ``How to compute a 256-bit elliptic curve private key with only 50 million Toffoli gates,'' 2023, arXiv:2306.08585.
+
+\bibitem{babbush} R. Babbush, A. Zalcman, C. Gidney, M. Broughton, T. Khattar, H. Neven, T. Bergamaschi, J. Drake, and D. Boneh, ``Securing elliptic curve cryptocurrencies against quantum vulnerabilities: Resource estimates and mitigations,'' 2026, arXiv:2603.28846.
+
+\bibitem{hw} Quantinuum, computations with up to 94 error-detected and 48 error-corrected logical qubits on Helios, as reported by The Quantum Insider, Mar. 10, 2026; QuEra, 96 logical qubits on 448 neutral atoms (Nature, Jan. 2026), as listed on a public logical-qubit leaderboard. Company results; counts are not directly comparable across codes.
+
+\bibitem{stewart} I. Stewart, D. Ilie, A. Zamyatin, S. Werner, M. F. Torshizi, and W. J. Knottenbelt, ``Committing to quantum resistance: A slow defence for Bitcoin against a fast quantum computing attack,'' R. Soc. Open Sci., vol. 5, no. 6, Art. no. 180410, 2018, doi: 10.1098/rsos.180410.
+
+\bibitem{anthropic} Anthropic, ``Lattice results with Lean 4 formalisations,'' 2026. [Online]. Available: \url{github.com/anthropics/formal-math/tree/main/lattices}
+
+\bibitem{cirg} Cryptography Incident Review Group, ``Initial assessment of Anthropic's findings on lattice cryptography,'' Nov. 30, 2026.
+
+\bibitem{ao} Anthropic and OpenAI, ``Joint statement on recent advances in cryptography,'' Dec. 5, 2026.
+
+\bibitem{fips} National Institute of Standards and Technology, ``Module-lattice-based digital signature standard,'' FIPS 204; and ``Stateless hash-based digital signature standard,'' FIPS 205, Aug. 13, 2024.
+
+\bibitem{fips206} National Institute of Standards and Technology, FIPS 206 (FN-DSA), draft submitted for approval Aug. 2025; status per the NIST pqc-forum ``FIPS 206 status update'' and secondary reports, mid-2026.
+
+\bibitem{sp208} D. A. Cooper, D. C. Apon, Q. H. Dang, M. S. Davidson, M. J. Dworkin, and C. A. Miller, ``Recommendation for stateful hash-based signature schemes,'' NIST SP 800-208, Oct. 2020, doi: 10.6028/NIST.SP.800-208.
+
+\bibitem{chen} Y. Chen, ``Quantum algorithms for lattice problems,'' IACR Cryptol. ePrint Arch., Paper 2024/555, 2024. The polynomial-time claim was withdrawn on Apr. 19, 2024.
+
+\bibitem{beullens} W. Beullens, ``Breaking Rainbow takes a weekend on a laptop,'' in Proc. CRYPTO, LNCS 13508, 2022, doi: 10.1007/978-3-031-15979-4\_16.
+
+\bibitem{castryck} W. Castryck and T. Decru, ``An efficient key recovery attack on SIDH,'' in Proc. EUROCRYPT, 2023, doi: 10.1007/978-3-031-30589-4\_15.
+
+\bibitem{bernstein} D. J. Bernstein et al., ``KyberSlash: Exploiting secret-dependent division timings in Kyber implementations,'' IACR Trans. Cryptogr. Hardw. Embed. Syst., vol. 2025, no. 2, pp. 209--234, 2025; IACR Cryptol. ePrint Arch., Paper 2024/1049.
+
+\bibitem{bip360} H. Beast, E. Heilman, and I. Foxen Duke, ``BIP-360: Pay-to-Merkle-Root (P2MR),'' draft, merged Feb. 11, 2026. [Online]. Available: \url{github.com/bitcoin/bips}
+
+\bibitem{bip361} J. Lopp et al., ``BIP-361: Post quantum migration and legacy signature sunset,'' draft, merged Apr. 14, 2026. [Online]. Available: \url{github.com/bitcoin/bips}
+
+\bibitem{deloitte} Deloitte, ``Quantum computers and the Bitcoin blockchain,'' Deloitte Netherlands; figures as updated in Deloitte, ``Quantum cyber readiness perspective,'' 2022.
+
+\bibitem{p11blog} Project Eleven, ``Proving crypto ownership after Q-Day,'' Jul. 15, 2026. [Online]. Available: \url{projecteleven.com/blog/proving-crypto-ownership-after-q-day.} See also ZKPoSP, IACR Cryptol. ePrint Arch., Paper 2026/1508.
+
+\bibitem{corbet} S. Corbet, D. J. Cumming, B. M. Lucey, M. Peat, and S. A. Vigne, ``The destabilising effects of cryptocurrency cybercriminality,'' Econ. Lett., vol. 191, Art. no. 108741, 2020, doi: 10.1016/j.econlet.2019.108741.
+
+\bibitem{grobys} K. Grobys, ``When the blockchain does not block: On hackings and uncertainty in the cryptocurrency market,'' Quant. Finance, vol. 21, no. 8, pp. 1267--1279, 2021, doi: 10.1080/14697688.2020.1849779.
+
+\bibitem{fernandez} T. M. Fernández-Caramés and P. Fraga-Lamas, ``Towards post-quantum blockchain: A review on blockchain cryptography resistant to quantum computing attacks,'' IEEE Access, vol. 8, pp. 21091--21116, 2020, doi: 10.1109/ACCESS.2020.2968985.
+
+\bibitem{kearney} J. J. Kearney and C. A. Perez-Delgado, ``Vulnerability of blockchain technologies to quantum attacks,'' Array, vol. 10, Art. no. 100065, 2021, doi: 10.1016/j.array.2021.100065.
+
+\bibitem{sattath} O. Sattath, ``On the insecurity of quantum Bitcoin mining,'' Int. J. Inf. Secur., vol. 19, pp. 291--302, 2020, doi: 10.1007/s10207-020-00493-9.
+
+\bibitem{gidneyekera} C. Gidney and M. Ekerå, ``How to factor 2048 bit RSA integers in 8 hours using 20 million noisy qubits,'' Quantum, vol. 5, p. 433, 2021, doi: 10.22331/q-2021-04-15-433.
+
+\bibitem{gidney25} C. Gidney, ``How to factor 2048 bit RSA integers with less than a million noisy qubits,'' 2025, arXiv:2505.15917.
+
+\bibitem{dagher} G. G. Dagher, B. Bünz, J. Bonneau, J. Clark, and D. Boneh, ``Provisions: Privacy-preserving proofs of solvency for Bitcoin exchanges,'' in Proc. ACM CCS, 2015, pp. 720--731, doi: 10.1145/2810103.2813674.
+
+\bibitem{hu} K. Hu, Z. Zhang, and K. Guo, ``Breaking the binding: Attacks on the Merkle approach to prove liabilities and its applications,'' IACR Cryptol. ePrint Arch., Paper 2018/1139, 2018.
+
+\bibitem{chalkias} K. Chalkias, P. Chatzigiannis, and Y. Ji, ``Broken proofs of solvency in blockchain custodial wallets and exchanges,'' IACR Cryptol. ePrint Arch., Paper 2022/043, 2022.
+
+\bibitem{ji} Y. Ji and K. Chalkias, ``Generalized proof of liabilities,'' in Proc. ACM CCS, 2021, doi: 10.1145/3460120.3484802.
+
+\bibitem{meiklejohn} S. Meiklejohn, M. Pomarole, G. Jordan, K. Levchenko, D. McCoy, G. M. Voelker, and S. Savage, ``A fistful of bitcoins: Characterizing payments among men with no names,'' in Proc. ACM IMC, 2013, pp. 127--140, doi: 10.1145/2504730.2504747.
+
+\bibitem{pham} T. T. Pham and S. Lee, ``Anomaly detection in Bitcoin network using unsupervised learning methods,'' 2016, arXiv:1611.03941.
+
+\bibitem{cd3} CoinDesk, ``Bitcoin slid on a cryptography warning that never said which systems were at risk,'' Dec. 3, 2026.
+
+\bibitem{cd4} CoinDesk, ``Bitcoin falls below \$42,000, leaving leveraged traders and bitcoin-backed borrowers exposed,'' Dec. 4, 2026.
+
+\end{thebibliography}
+
+\begin{IEEEbiographynophoto}{Goutham Vemula}
+% TODO: IEEE Access needs a short biography and a photo (use IEEEbiography with the photo file).
+Biography to be added.
+\end{IEEEbiographynophoto}
+
+\end{document}

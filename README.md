@@ -35,8 +35,36 @@ python pq_fit.py
 | `pq_fit.py` | Post-quantum signature fit: key/signature sizes, transaction vbytes, block capacity, migration block space (`data/pq_fit.txt`) | 4.3, 4.4 |
 | `cross_asset_paths.py` | Hourly cumulative returns of all seven coins, 1-5 Dec (`data/cross_asset_hourly.csv`) | A.4 |
 
+## Reproducing the results
+
+Every number in the paper comes from a script in this repository. The saved output of each run is in `data/`,
+so a reader can compare it with the paper without rerunning anything.
+
+| Paper | Command | Saved output |
+| --- | --- | --- |
+| Table III, Section 4.4 (post-quantum sizes, block capacity, migration time) | `py pq_fit.py` | `data/pq_fit.txt` |
+| Table VI, Section 7.2 (PoQR costs) | `py poqr.py bench`; soundness tests `py test_poqr.py` | `data/poqr_bench.txt` |
+| Table VIII, Figure 3, Section 9.1 (Canary in simulation) | `py canary_sim.py` | `data/canary_results.txt` |
+| Table IX, Section 9.1 (attackers who know the Canary, volume alarm) | `py canary_adaptive.py` | `data/canary_adaptive_results.txt` |
+| Section 8.2 (exposure rules) | `py test_pipeline.py` | (test passes or fails) |
+| Table XI, Appendix A.2 (daily abnormal returns, worst hours, trough; Figure A1 plots the same 1-minute file) | `py event_study.py daily --csv data/btc_1m.csv` | `data/event_study_results.txt` |
+| Tables XII-XIV, Figure A2, Appendix A.3-A.4 (leverage regression, cross-asset CARs, beta gap) | `py leverage_test.py --data data` | `data/leverage_results.txt` |
+| Table XV, Appendix A.5 (robustness, placebo windows) | `py robustness.py --data data` | `data/robustness_results.txt` |
+| Appendix A.4 hourly paths | `py cross_asset_paths.py --data data --out data/cross_asset_hourly.csv` | `data/cross_asset_hourly.csv` |
+
+The simulations use fixed random seeds, so they give the same numbers on every run. The on-chain exhibits
+(Section 9.2) will be added here after the full-chain run.
+
 ## Data (`data/`)
-Result files (`canary_results.txt`, `canary_adaptive_results.txt`, `poqr_bench.txt`, `pq_fit.txt`, `cross_asset_hourly.csv`) are included. Raw exchange data are not redistributed; `event_study.py` and `fetch_derivs.py` download them from the public APIs below.
+Raw exchange data are not redistributed; download them with the commands below (public APIs, no account or key),
+then run the scripts above.
+
+```
+py event_study.py fetch --product BTC-USD --start 2026-10-01 --end 2026-12-06 --out data/btc_1m.csv
+py fetch_derivs.py --start 2026-11-01 --end 2026-12-06 --out data
+```
+
+Repeat the first command with ETH-USD, SOL-USD, XRP-USD, LTC-USD, BCH-USD and DOGE-USD for the cross-asset tables.
 
 - `*_1m.csv`: Coinbase Exchange public API, 1-minute candles, 1 Oct to 6 Dec 2026 (BTC, ETH, SOL, XRP, LTC, BCH, DOGE).
 - `*_kraken_5m.csv`: Kraken Futures public analytics, 1 Nov to 5 Dec 2026. Column `aggr_diff`: positive = net taker selling on this endpoint (correlation -0.63 with Kraken's own 5-minute returns), despite Kraken's spot help page describing buy minus sell.
@@ -44,4 +72,4 @@ Result files (`canary_results.txt`, `canary_adaptive_results.txt`, `poqr_bench.t
 - Binance and Bybit public APIs geo-block the author's location and are not used.
 
 ## Node route (fallback)
-`bitcoin.conf` (prune=1), then `py qei_pipeline.py run --prune`. C: has ~632 GB free; full chain ~600 GB.
+`bitcoin.conf` (prune=1), then `py qei_pipeline.py run --prune`. A full chain replay needs about 600 GB of disk.

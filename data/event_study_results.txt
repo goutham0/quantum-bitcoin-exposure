@@ -1,0 +1,20 @@
+constant-mean model on 60 daily log returns, 2026-10-02 to 2026-11-30: mean -0.59%/day, sd 2.01%; largest daily fall -6.0%
+day      return   abnormal   z     cum(from 1 Dec)  t     volume/median  realised vol/median
+01 Dec   +0.15%   +0.74%   +0.4    +0.74%   +0.4        1.7x           1.3x
+02 Dec   -1.29%   -0.71%   -0.4    +0.03%   +0.0        1.4x           1.1x
+03 Dec  -10.37%  -10.36%   -5.1    -9.82%   -3.0       10.5x           4.0x
+04 Dec  -13.86%  -14.33%   -7.1   -21.85%   -6.1        9.7x           4.6x
+05 Dec   -5.32%   -4.88%   -2.4   -25.57%   -6.6        8.9x           4.9x
+worst hour: -11.65% in the hour to 04 Dec 23:08 UTC
+worst hour: -6.39% in the hour to 03 Dec 09:53 UTC
+1-2 Dec high close 61,418; trough 40,811 at 05 Dec 13:09 UTC (-33.6%); 95,041 candles in the file
+
+Minute windows around 1 Dec 00:00 UTC:
+estimation window: 84960 minutes, mean -4.09e-06, sd 6.30e-04
+  -60m..0: CAR +0.52%  raw +0.50%  t=+1.1
+  0..+15m: CAR -0.11%  raw -0.11%  t=-0.4
+  0..+60m: CAR -0.12%  raw -0.14%  t=-0.2
+   0..+6h: CAR +1.54%  raw +1.39%  t=+1.3
+  0..+24h: CAR +0.74%  raw +0.15%  t=+0.3
+  0..+48h: CAR +0.02%  raw -1.15%  t=+0.0
+pre-event 24h high close 60,523; low 57,777 at 2026-11-30 20:29 UTC; drop -4.5%

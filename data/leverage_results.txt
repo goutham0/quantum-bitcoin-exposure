@@ -1,0 +1,40 @@
+H3 sample: 10079 five-minute buckets with spot return and Kraken data
+
+baseline 1-30 Nov: n=8639, R2=0.225  (return in %, regressors per baseline SD)
+             const: -0.0030  (t=-2.0)
+      liquidations: -0.0034  (t=-0.5)
+               dOI: +0.0034  (t=+0.6)
+   taker imbalance: -0.0820  (t=-9.9)
+
+event 3-5 Dec: n=864, R2=0.426  (return in %, regressors per baseline SD)
+             const: -0.0186  (t=-1.7)
+      liquidations: +0.0041  (t=+0.8)
+               dOI: +0.0542  (t=+3.0)
+   taker imbalance: -0.1491  (t=-8.9)
+
+liquidations: baseline daily mean 63.7 BTC; event daily mean 680.2 BTC (10.7x)
+buckets above baseline p99 liquidation (4.89 BTC): 51 of 864 (5.9%); they carry 18.1% of the event window's summed down-moves
+Kraken BTC open interest: 2 Dec 00:00 2,158 BTC; 4 Dec 12:00 2,369; 5 Dec end 2,352 (+9.0%)
+  top liq bucket 12-03 12:10 UTC: 220.8 BTC liquidated, return -0.75%, dOI -0.17%, taker imbalance +265 BTC
+  top liq bucket 12-04 23:05 UTC: 218.8 BTC liquidated, return -5.73%, dOI -5.97%, taker imbalance +581 BTC
+  top liq bucket 12-04 22:45 UTC: 209.4 BTC liquidated, return -3.03%, dOI -4.82%, taker imbalance +381 BTC
+  top liq bucket 12-03 09:50 UTC: 156.4 BTC liquidated, return -1.73%, dOI -7.75%, taker imbalance +153 BTC
+  top liq bucket 12-04 07:50 UTC: 78.5 BTC liquidated, return -1.14%, dOI +1.64%, taker imbalance +248 BTC
+Deribit BTC 8h funding, mean: Nov +0.0014%  1-2 Dec +0.0001%  3-5 Dec -0.0429%
+
+H2 price side: CAR 1-5 Dec (constant-mean, 60-day estimation)
+   BTC: CAR -25.6% (t=-6.6, daily sd 2.01%)  Kraken OI change +9.0%
+   ETH: CAR -16.9% (t=-3.0, daily sd 2.74%)  Kraken OI change +4.7%
+   SOL: CAR -18.7% (t=-3.3, daily sd 2.79%)  Kraken OI change -9.0%
+   XRP: CAR -18.7% (t=-3.3, daily sd 2.79%)  Kraken OI change -8.8%
+   LTC: CAR -23.7% (t=-3.9, daily sd 3.07%)  Kraken OI change +6.7%
+   BCH: CAR -23.5% (t=-3.6, daily sd 3.32%)  Kraken OI change -7.6%
+  DOGE: CAR -21.9% (t=-3.7, daily sd 2.99%)  Kraken OI change +22.6%
+
+Beta to BTC (2 Oct-30 Nov daily) and 1-5 Dec return vs prediction; BTC raw -27.7%
+   ETH: beta 1.28 (corr 0.94); raw -20.2%, predicted -34.2%, relative to BTC-implied +19.3 pp (t=+9.0)
+   SOL: beta 1.20 (corr 0.86); raw -22.0%, predicted -32.6%, relative to BTC-implied +14.7 pp (t=+4.6)
+   XRP: beta 1.17 (corr 0.84); raw -21.8%, predicted -31.9%, relative to BTC-implied +13.8 pp (t=+4.1)
+   LTC: beta 1.16 (corr 0.76); raw -26.5%, predicted -31.5%, relative to BTC-implied +7.1 pp (t=+1.6)
+   BCH: beta 1.08 (corr 0.65); raw -25.8%, predicted -29.5%, relative to BTC-implied +5.0 pp (t=+0.9)
+  DOGE: beta 1.26 (corr 0.85); raw -24.9%, predicted -33.7%, relative to BTC-implied +12.5 pp (t=+3.5)

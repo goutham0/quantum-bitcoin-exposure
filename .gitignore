@@ -9,3 +9,8 @@ hourly_nov28_dec5.json
 *.db
 __pycache__/
 .env
+
+# LaTeX build files
+manuscript/*.aux
+manuscript/*.log
+manuscript/*.out

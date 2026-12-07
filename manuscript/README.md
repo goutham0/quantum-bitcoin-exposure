@@ -1,6 +1,6 @@
 # Manuscript
 
-`main.tex` is the IEEE Access manuscript. It uses the standard `IEEEtran` class so it compiles
+`main.tex` is the IEEE Access manuscript. It uses the standard `IEEEtran` class (`main.pdf` is the compiled copy) so it compiles
 with any TeX distribution or on Overleaf (`pdflatex main.tex`, run twice for references).
 For submission, move the body into the official IEEE Access template (`ieeeaccess.cls`);
 sections, figures, tables and references carry over unchanged.

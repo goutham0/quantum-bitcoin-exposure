@@ -13,7 +13,7 @@
 \usepackage[hidelinks]{hyperref}
 \graphicspath{{figures/}}
 \newcolumntype{L}{>{\raggedright\arraybackslash}X}
-\hyphenation{Bit-coin block-chain secp-256-k1}
+\hyphenation{Bit-coin block-chain}
 
 \begin{document}
 
@@ -88,12 +88,12 @@ Any type, while a spend is unconfirmed & Briefly & During the minutes a spend si
 \end{tabularx}
 \end{table}
 
-\begin{figure}[!t]
+\begin{figure*}[!t]
 \centering
-\includegraphics[width=\columnwidth]{fig1_key_lifecycle}
+\includegraphics[width=0.8\textwidth]{fig1_key_lifecycle}
 \caption{Lifecycle of a Bitcoin output and the point at which its public key becomes visible on chain.}
 \label{fig:1}
-\end{figure}
+\end{figure*}
 
 Only the ``exposed at rest'' state is open to a long-range attack; the mempool window needs an attacker fast enough to beat the next block.
 

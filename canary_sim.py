@@ -25,7 +25,7 @@ Features over a 7-day window (the five of Section 7.1, plus a sixth tested here)
 Score C = sum_j beta_j z_j with robust z-scores from the background; tau is set so that background-only runs
 raise at most one alarm episode per decade.
 
-Usage: py canary_sim.py [--years 200] [--trials 200]
+Usage: py canary_sim.py [--years 200] [--trials 100]   (the defaults are the settings used in the paper)
 """
 from __future__ import annotations
 
@@ -241,7 +241,7 @@ def calibrate(bg, params, beta, years):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--years", type=int, default=200)
-    ap.add_argument("--trials", type=int, default=200)
+    ap.add_argument("--trials", type=int, default=100)
     a = ap.parse_args()
     bg, _ = run(1, a.years * 365)
     params = robust(list(zip(*bg)))

@@ -1,0 +1,11 @@
+# Raw exchange market data: third-party, regenerate with event_study.py and fetch_derivs.py
+data/*_1m.csv
+data/*_kraken_5m.csv
+data/*_deribit_funding_1h.csv
+hourly_nov28_dec5.json
+
+# Local node / pipeline state
+*.sqlite
+*.db
+__pycache__/
+.env

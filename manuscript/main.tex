@@ -24,7 +24,7 @@
 \maketitle
 
 \begin{abstract}
-Bitcoin's signatures can be broken by a large enough quantum computer. Shor's algorithm recovers a secret key from its public key, and published estimates of the machine needed for secp256k1 have fallen from about 13 million physical qubits and a day per key (2022) to under 500,000 qubits and minutes (2026). No such machine exists: 2026 demonstrations run tens of logical qubits, against the 1,200 or more the attack needs. Hashes are not the weak point, so coins are at risk at rest only once their public key is visible on chain. The NIST post-quantum signatures have no known quantum or classical break; their cost is size. With ML-DSA-44 a payment is seven times larger than today, with SLH-DSA up to fifty times, so a block would carry 2--29\% as many payments, and moving every unspent output once would take 44 days to seven months of full blocks. The binding problem is migration, above all for coins whose owners cannot migrate. We contribute a reproducible rule for when a key becomes visible; the Quantum Exposure Index, which separates exposure owners can fix from stranded exposure; the Q-Day Canary, an on-chain detector that in simulation catches every attacker breaking three or more keys a day within four days at one false alarm per decade; and Proof of Quantum Readiness, which lets a custodian prove what share of its reserves sits behind hidden keys without revealing them. An appendix documents the December 2026 sell-off.
+Bitcoin's signatures can be broken by a large enough quantum computer. Shor's algorithm recovers a secret key from its public key, and published estimates of the machine needed for secp256k1 have fallen from about 13 million physical qubits and a day per key (2022) to under 500,000 qubits and minutes (2026). No such machine exists: 2026 demonstrations run tens of logical qubits, against the 1,200 or more the attack needs. Hashes are not the weak point, so coins are at risk at rest only once their public key is visible on chain. The NIST post-quantum signatures have no known quantum or classical break; their cost is size. With ML-DSA-44 a payment is seven times larger than today, with SLH-DSA up to fifty times, so a block would carry 2--29\% as many payments, and moving every unspent output once would take 44 days to seven months of full blocks. The binding problem is migration, above all for coins whose owners cannot migrate. We contribute a reproducible rule for when a key becomes visible; the Quantum Exposure Index, which separates exposure owners can fix from stranded exposure; the Q-Day Canary, an on-chain detector that in simulation catches attackers breaking three or more keys a day within four days at one false alarm per decade, and within 25 days at ten a day when they pose as early miners; and Proof of Quantum Readiness, which lets a custodian prove what share of its reserves sits behind hidden keys without revealing them.
 % TODO: add the headline on-chain figures (QEI, stranded share) once the full-chain run is done.
 \end{abstract}
 
@@ -47,7 +47,7 @@ Our answers, in brief. Yes, Shor's algorithm breaks secp256k1 keys, but only onc
 \item An assessment of the post-quantum replacements for Bitcoin: their record against quantum, classical and implementation attacks, and their cost in transaction size, block capacity and migration time (Section~\ref{sec:4}).
 \item A precise, reproducible rule for when a Bitcoin public key becomes visible, covering script type, address reuse and spend history (Sections~\ref{sec:2.2} and~\ref{sec:8.2}).
 \item The Quantum Exposure Index (QEI): a supply-normalised measure that weights exposed coins by the probability their owner cannot migrate, with a value-at-risk curve that ranks exposed keys by what an attacker would break first (Section~\ref{sec:6}).
-\item The \textbf{Q-Day Canary}: an on-chain detector that separates a quantum attacker sweeping exposed coins from owners migrating their own. In simulation it catches every attacker breaking 3 or more keys a day within 4 days at one false alarm per decade, and we show that its sixth feature, owner breadth, is what makes a quiet attack on early coinbase outputs visible at all (Sections~\ref{sec:7.1} and~\ref{sec:9.1}).
+\item The \textbf{Q-Day Canary}: an on-chain detector that separates a quantum attacker sweeping exposed coins from owners migrating their own. In simulation it catches attackers breaking 3 or more keys a day within 4 days at one false alarm per decade, and attackers who know the detector and pose as early miners within 25 days at 10 or more keys a day; we show which of its signals makes each attack visible (Sections~\ref{sec:7.1} and~\ref{sec:9.1}).
 \item Proof of Quantum Readiness (PoQR): an extension of proof-of-reserves that lets an exchange, custodian or ETF prove what share of its holdings sits behind hidden keys without revealing its addresses or keys, with a tested prototype. We show that conventional, signature-based proof-of-reserves exposes the very keys it attests (Section~\ref{sec:7.2}).
 \item A migration-priority ranking for custodians and protocol designers (Section~\ref{sec:6.6}) and, in an appendix, an event study of the December 2026 sell-off.
 \end{enumerate}
@@ -367,6 +367,8 @@ C_w = \sum_{j=1}^{6} \beta_j \, z_j(w), \qquad \text{alarm if } C_w > \tau_\alph
 
 where $z_j$ is the robust z-score of feature j and $\tau_\alpha$ is set so that the historical false-alarm rate is at most $\alpha$ per year (for example one false alarm per decade). The weights $\beta_j$ are fitted on synthetic attacks: in this paper on the simulated population of Section~\ref{sec:9.1}, and in the full-chain run on attacks injected into the real chain history, random sets of exposed keys swept at several break rates r. The aim is a detector with a measured detection delay and false-alarm rate, rather than a judgement call made on social media.
 
+\textbf{A volume alarm.} The six features look for an attacker's behaviour, and an attacker who knows them can change it. What a thief cannot change is how many early coins leave. A second, simpler alarm therefore runs beside the score: it fires when the value moved from early (2009--2010) coinbase outputs over the last 90 days exceeds a threshold $V^{*}$, set from the same history. The two alarms share the false-alarm budget, each allowed one false alarm per 20 years. Section~\ref{sec:9.1} shows why both are needed.
+
 \subsection{Proof of Quantum Readiness}\label{sec:7.2}
 
 Investors in exchanges and spot ETFs have no way to check whether their coins sit behind visible keys. Proof-of-reserves already lets a custodian commit to its holdings in a Merkle-sum tree. PoQR adds one bit per output, the exposure flag $x_u$ from Section~\ref{sec:8.2}, and a second running sum:
@@ -489,7 +491,7 @@ The full-chain backtest (Section~\ref{sec:8.4}) waits on the on-chain data. To l
 \label{fig:3}
 \end{figure}
 
-With the five features as first designed, the canary catches value-seeking attackers within a day at 10 or more keys a day, but \textbf{misses the flat attacker at every rate}, even 100 keys (5,000 BTC) a day for a year. Each flat sweep looks like one early miner moving one coinbase output; nothing in the five features counts how many unrelated holders are waking up at once. Adding owner breadth fixes this: with six features and fitted weights, every attack at 3 or more keys a day is caught within 4 days, at the same false-alarm rate.
+With the five features as first designed, the canary catches value-seeking attackers within a day at 10 or more keys a day, but \textbf{misses the flat attacker at every rate}, even 100 keys (5,000 BTC) a day for a year. Each flat sweep looks like one early miner moving one coinbase output; nothing in the five features counts how many unrelated holders are waking up at once. Adding owner breadth fixes this: with six features and fitted weights, every attack of these three types at 3 or more keys a day is caught within 4 days, at the same false-alarm rate.
 
 \begin{table}[!t]
 \centering
@@ -514,7 +516,35 @@ Six features, fitted weights.
 
 The floor is a flat attacker breaking about one key a day: half are caught within a month, the rest within about 100 days, by which time some 30 to 100 coinbase outputs (1,500 to 5,000 BTC) are gone. Below that rate a quantum thief is indistinguishable from the normal trickle of early miners waking up, and no on-chain detector built on behaviour alone can do better. That is itself useful to a market: it bounds how much can leave unnoticed, and the break rates calibrated in Section~\ref{sec:6.4} run from 1 to more than 144 keys a day, so every machine but the slowest sits above the floor.
 
-\textbf{Caveats.} The population and activity rates are synthetic, so the delays are indicative; the full-chain run replaces both with history. The fitted weights were trained on the same three attacker types (different random seeds), so they are optimistic against an attacker who adapts. The equal-weight six-feature score, which uses no training, is the conservative reading: it still catches the flat attacker within 30 days in 65\% of runs at 3 keys a day and 90\% at 30. The value lost before the alarm depends on how large the top keys are in the synthetic pool, so we report keys broken as the portable measure.
+\textbf{Caveats.} The population and activity rates are synthetic, so the delays are indicative; the full-chain run replaces both with history. The fitted weights were trained on the same three attacker types (different random seeds), so they are optimistic against an attacker who adapts; the next paragraphs test one. The equal-weight six-feature score, which uses no training, is the conservative reading: it still catches the flat attacker within 30 days in 65\% of runs at 3 keys a day and 90\% at 30. The value lost before the alarm depends on how large the top keys are in the synthetic pool, so we report keys broken as the portable measure.
+
+\textbf{An attacker who knows the detector.} The fitted weights were trained on the three attackers above, so we tested two built to defeat them. Both work through the early coinbase outputs one miner at a time, so every output moved on a given day belongs to one inferred owner, as when a real early miner wakes up. The \emph{mimic} consolidates each day's keys in one transaction to a fresh address; the \emph{drip} sends each key to its own fresh address and never co-spends. Owner breadth sees one owner, and the six-feature score with fitted weights misses both most of the time: at 10 keys a day it catches only 6--9\% of them within 30 days. What these attackers cannot hide is volume. Background wake-ups move a median 100 BTC of early coinbase outputs in 90 days, and at most 16,700 BTC in 200 simulated years, while an attacker at 10 keys a day moves 500 BTC a day. The volume alarm of Section~\ref{sec:7.1}, set at 13,350 BTC over 90 days, catches every mimic and drip attacker at 10 or more keys a day within 25 days. Run together with the fitted score, it costs the earlier results at most a day, except the flat attacker at one key a day (median 46 days against 35), and the pair raises 18 false-alarm episodes in 200 years (canary\_adaptive.py, data/canary\_adaptive\_results.txt).
+
+\begin{table*}[!t]
+\centering
+\caption{Canary against attackers who know the detector (100 attacks per row)}
+\label{tab:adaptive}
+\footnotesize
+\renewcommand{\arraystretch}{1.15}
+\begin{tabularx}{\textwidth}{LLLLL}
+\hline
+\textbf{Attacker, keys/day} & \textbf{Fitted score: caught within 30 days} & \textbf{Fitted score: median delay (days)} & \textbf{With volume alarm: caught within 30 days} & \textbf{With volume alarm: median delay (days)} \\
+\hline
+Mimic, 3 & 6\% & over 365 & 12\% & 54 \\
+Mimic, 10 & 6\% & 342 & 100\% & 20 \\
+Mimic, 30 & 15\% & 139 & 100\% & 7 \\
+Drip, 10 & 9\% & over 365 & 100\% & 20 \\
+Drip, 30 & 10\% & 206 & 100\% & 7 \\
+Naive or stealthy, 1 & 100\% & 3 & 100\% & 3 \\
+Flat, 1 & 46\% & 35 & 40\% & 46 \\
+Flat, 3 & 100\% & 4 & 100\% & 5 \\
+\hline
+\end{tabularx}
+\end{table*}
+
+One hundred attacks per row; both detectors at no more than one false-alarm episode per decade on 200 simulated background years.
+
+The floor for an informed attacker is therefore about three keys a day, not one: a thief posing as early miners at that rate is caught after a median 54 days, by which time some 160 coinbase outputs, about 8,000 BTC, are gone. Below it, theft cannot be told from the slow return of early miners by any on-chain signal we know of, and the defence is migration, not detection.
 
 \subsection{Planned exhibits}\label{sec:9.2}
 
@@ -577,6 +607,7 @@ For the years before migration is complete, this paper supplies three instrument
 Together they give protocol developers a basis for urgency, custodians a migration order, and investors something to price. The classifier, daily index and canary will be released as open data so that the index can be published continuously, not computed once.
 
 \section*{Data and Code Availability}
+
 All inputs are public, and all sources were checked on 6 December 2026. The exposure classifier (a full-chain replay for a local node, with unit tests of every rule in Section~\ref{sec:8.2}), the BigQuery queries for the monthly series and the current snapshot, the event-study scripts and the one-minute price data, the post-quantum fit calculator (pq\_fit.py, Section~\ref{sec:4.3}), the Canary simulator (canary\_sim.py, Section~\ref{sec:9.1}) and the PoQR reference implementation with its tests (poqr.py, test\_poqr.py, Section~\ref{sec:7.2}) are available under the MIT licence at \url{github.com/goutham0/quantum-bitcoin-exposure}; the cutoff block height and the daily index series will be added there after the full-chain run. No proprietary data are required to reproduce any result.
 
 \appendices

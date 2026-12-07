@@ -24,12 +24,13 @@ python pq_fit.py
 | `robustness.py` | Alternative normal-return models, placebo windows, beta-gap variants | A.5 |
 | `poqr.py` | Proof of Quantum Readiness parts 1-2 (public exposure commitment, two-sum Merkle tree), auditor-mode check, `bench` | 7.2 |
 | `test_poqr.py` | Soundness tests for PoQR (`py test_poqr.py`) | 7.2 |
-| `canary_sim.py` | Q-Day Canary simulation: synthetic dormant supply, naive/stealthy/flat attackers, detection delay at a fixed false-alarm rate (`data/canary_results.txt`) | 7.1, 9.1, Figure 2 |
+| `canary_sim.py` | Q-Day Canary simulation: synthetic dormant supply, naive/stealthy/flat attackers, detection delay at a fixed false-alarm rate (`data/canary_results.txt`) | 7.1, 9.1, Figure 3 |
+| `canary_adaptive.py` | Canary against attackers who know the detector (mimic and drip early-miner wake-ups) and the 90-day early-coinbase volume feature (`data/canary_adaptive_results.txt`) | 9.1 |
 | `pq_fit.py` | Post-quantum signature fit: key/signature sizes, transaction vbytes, block capacity, migration block space (`data/pq_fit.txt`) | 4.3, 4.4 |
 | `cross_asset_paths.py` | Hourly cumulative returns of all seven coins, 1-5 Dec (`data/cross_asset_hourly.csv`) | A.4 |
 
 ## Data (`data/`)
-Result files (`canary_results.txt`, `poqr_bench.txt`, `pq_fit.txt`, `cross_asset_hourly.csv`) are included. Raw exchange data are not redistributed; `event_study.py` and `fetch_derivs.py` download them from the public APIs below.
+Result files (`canary_results.txt`, `canary_adaptive_results.txt`, `poqr_bench.txt`, `pq_fit.txt`, `cross_asset_hourly.csv`) are included. Raw exchange data are not redistributed; `event_study.py` and `fetch_derivs.py` download them from the public APIs below.
 
 - `*_1m.csv`: Coinbase Exchange public API, 1-minute candles, 1 Oct to 6 Dec 2026 (BTC, ETH, SOL, XRP, LTC, BCH, DOGE).
 - `*_kraken_5m.csv`: Kraken Futures public analytics, 1 Nov to 5 Dec 2026. Column `aggr_diff`: positive = net taker selling on this endpoint (correlation -0.63 with Kraken's own 5-minute returns), despite Kraken's spot help page describing buy minus sell.

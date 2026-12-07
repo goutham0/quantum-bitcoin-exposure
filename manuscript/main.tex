@@ -38,7 +38,7 @@ Bitcoin's ownership model rests on one assumption: that nobody can compute a sec
 
 Holders, custodians and protocol developers need answers to three questions that the public debate tends to mix up. Can a quantum computer actually break a Bitcoin key, and which keys? Are the post-quantum signatures that would replace today's strong, and do they fit in Bitcoin? And until migration is complete, how much supply is exposed, how would a theft be noticed, and how can a custodian show its coins are safe? Even the first number is disputed: public estimates of exposed supply range from 6.04M BTC, 30.2\% of supply (Glassnode~\cite{glassnode}, May 2026), to 7.22M BTC, 35.9\% (Project Eleven~\cite{p11risq}, block 978,177), and none separates coins whose owners can still migrate from coins that are lost.
 
-Our answers, in brief. Yes, Shor's algorithm breaks secp256k1 keys, but only once their public key is visible, and the machine it needs, though shrinking fast in published estimates, is still one to two orders of magnitude beyond 2026 hardware. Yes, the NIST post-quantum signatures survive every known quantum and classical attack, but they are 16 to 311 times larger than today's key and signature, which would cost Bitcoin most of its block capacity. The hard problem is therefore migration, and the coins that can never migrate. The rest of the paper measures that problem and gives tools for living with it until it is solved.
+Our answers, in brief. Yes, Shor's algorithm breaks secp256k1 keys, but only once their public key is visible, and the machine it needs, though shrinking fast in published estimates, is still one to two orders of magnitude beyond 2026 hardware. Yes, the NIST post-quantum signatures survive every known quantum and classical attack, but they are 16 to 311 times larger than today's key and signature, which would cost Bitcoin most of its block capacity. The hard problem is therefore migration, and the coins that can never migrate. The rest of the paper quantifies that risk: it measures how much supply is exposed and how much of it is stranded (Section~\ref{sec:6}), sizes the cost of post-quantum migration (Section~\ref{sec:4}), and gives two ways to verify readiness until migration is done, an on-chain theft detector and a proof a custodian can publish (Section~\ref{sec:7}).
 
 \textbf{Contributions.}
 
@@ -54,7 +54,7 @@ Our answers, in brief. Yes, Shor's algorithm breaks secp256k1 keys, but only onc
 
 To our knowledge, no existing product or paper offers contributions 4--6.
 
-Section~\ref{sec:2} covers background, Section~\ref{sec:3} the quantum threat to Bitcoin's keys, Section~\ref{sec:4} the post-quantum replacements, Section~\ref{sec:5} related work, Section~\ref{sec:6} the QEI, Section~\ref{sec:7} the Canary and PoQR, Section~\ref{sec:8} data and methods, Section~\ref{sec:9} results, Section~\ref{sec:10} discussion and Section~\ref{sec:11} conclusions. Appendix~\ref{sec:A} reports the market reaction of December 2026.
+Section~\ref{sec:2} covers background, Section~\ref{sec:3} the quantum threat to Bitcoin's keys, Section~\ref{sec:4} the post-quantum replacements and migration, Section~\ref{sec:5} related work, Section~\ref{sec:6} the QEI, Section~\ref{sec:7} theft detection and readiness verification, Section~\ref{sec:8} data and methods, Section~\ref{sec:9} results, Section~\ref{sec:10} discussion and Section~\ref{sec:11} conclusions. Appendix~\ref{sec:A} reports the market reaction of December 2026.
 
 \section{Background}\label{sec:2}
 
@@ -99,7 +99,7 @@ Only the ``exposed at rest'' state is open to a long-range attack; the mempool w
 
 Keys can also leak off-chain, for example through shared extended public keys (xpubs), watch-only wallets or Lightning channel partners. On-chain data cannot see these, so the QEI is a lower bound.
 
-\section{Can a quantum computer break Bitcoin's keys?}\label{sec:3}
+\section{The quantum threat to Bitcoin's keys}\label{sec:3}
 
 \subsection{Shor's algorithm against secp256k1}\label{sec:3.1}
 
@@ -157,7 +157,7 @@ On 2 December 2026 the NSA~\cite{nsa} told operators of US national security sys
 
 Nothing public shows a broken Bitcoin key, a practical quantum attack on secp256k1, or a practical attack on the NIST post-quantum standards. Bitcoin nonetheless fell by a third in three days (Appendix~\ref{sec:A}). The market reacted to the possibility of a capability before any capability was shown, which is why the two questions this paper asks, how much is exposed and whether the replacements are strong enough, need answers that can be checked.
 
-\section{Are the post-quantum replacements strong enough?}\label{sec:4}
+\section{Post-quantum replacements and migration}\label{sec:4}
 
 \subsection{The standards}\label{sec:4.1}
 
@@ -340,7 +340,7 @@ Two rankings follow from the same data:
 \item \textbf{For protocol policy}: rank by $V_K\, m(d_K)$, large stranded balances. This is the supply at stake in debates about freezing or sunsetting vulnerable outputs, such as the BIP-361 proposal.
 \end{enumerate}
 
-\section{Defences: detecting theft and proving readiness}\label{sec:7}
+\section{Theft detection and readiness verification}\label{sec:7}
 
 Until migration is complete, two questions will recur whenever old coins move or a custodian is asked about its exposure: is this a theft, and are these coins safe? This section gives each a measurable answer.
 
@@ -594,7 +594,7 @@ The answer to the question this paper starts from is: yes, but not yet, and only
 
 \section{Conclusion}\label{sec:11}
 
-Can quantum computers hack Bitcoin's keys? A large enough one can recover any secp256k1 secret key from its public key. None exists: 2026 hardware is one to two orders of magnitude short of the attack, although published estimates of the machine needed have fallen about 25-fold in four years. Coins whose public key has never appeared on chain are out of reach except in the minutes after they are spent. The post-quantum signatures that would replace today's have no known quantum or classical break; they would cost Bitcoin 71--98\% of its block capacity per payment and months of block space to migrate. The December 2026 sell-off, a third of Bitcoin's value in three days on warnings that broke no key, shows what uncertainty about these questions already costs.
+Quantum risk to Bitcoin is real but, for now, bounded. A large enough quantum computer can recover any secp256k1 secret key from its public key. None exists: 2026 hardware is one to two orders of magnitude short of the attack, although published estimates of the machine needed have fallen about 25-fold in four years. Coins whose public key has never appeared on chain are out of reach except in the minutes after they are spent. The post-quantum signatures that would replace today's have no known quantum or classical break; they would cost Bitcoin 71--98\% of its block capacity per payment and months of block space to migrate. The December 2026 sell-off, a third of Bitcoin's value in three days on warnings that broke no key, shows what uncertainty about these questions already costs.
 
 For the years before migration is complete, this paper supplies three instruments:
 

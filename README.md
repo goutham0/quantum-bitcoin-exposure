@@ -2,6 +2,12 @@
 
 Code, queries and result files for the paper *Quantifying Quantum Risk in Bitcoin: Exposure Measurement, Post-Quantum Migration, and Readiness Verification* (manuscript in preparation for IEEE Access). The December 2026 market reaction is Appendix A of the paper.
 
+The three parts of the title map to the code as follows:
+
+- **Exposure measurement** (Sections 6 and 8): `qei_pipeline.py` and the queries in `bigquery/`.
+- **Post-quantum migration** (Section 4): `pq_fit.py`.
+- **Readiness verification** (Section 7): `canary_sim.py` and `canary_adaptive.py` for theft detection, `poqr.py` for Proof of Quantum Readiness.
+
 Requires Python 3.10+ and numpy (`pip install -r requirements.txt`). Quick checks:
 
 ```

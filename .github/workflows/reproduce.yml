@@ -1,0 +1,18 @@
+name: reproduce
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      # Exposure-rule and PoQR tests, and the post-quantum fit compared with data/pq_fit.txt.
+      # The market analyses are skipped here because raw exchange data are not in the repository.
+      - run: python reproduce.py

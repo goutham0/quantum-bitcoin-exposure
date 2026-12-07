@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite the paper and this repository."
+title: "Quantifying Quantum Risk in Bitcoin: code and data"
+authors:
+  - family-names: Vemula
+    given-names: Goutham
+license: MIT
+repository-code: "https://github.com/goutham0/quantum-bitcoin-exposure"
+keywords:
+  - bitcoin
+  - post-quantum cryptography
+  - quantum computing
+  - anomaly detection
+  - proof of reserves
+preferred-citation:
+  type: article
+  title: "Quantifying Quantum Risk in Bitcoin: Exposure Measurement, Post-Quantum Migration, and Readiness Verification"
+  authors:
+    - family-names: Vemula
+      given-names: Goutham
+  status: preprint
+  year: 2026

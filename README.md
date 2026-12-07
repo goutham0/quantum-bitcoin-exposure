@@ -1,5 +1,7 @@
 # Quantifying Quantum Risk in Bitcoin: code and data
 
+[![reproduce](https://github.com/goutham0/quantum-bitcoin-exposure/actions/workflows/reproduce.yml/badge.svg)](https://github.com/goutham0/quantum-bitcoin-exposure/actions/workflows/reproduce.yml)
+
 Code, queries and result files for the paper *Quantifying Quantum Risk in Bitcoin: Exposure Measurement, Post-Quantum Migration, and Readiness Verification* (manuscript in preparation for IEEE Access). The December 2026 market reaction is Appendix A of the paper.
 
 The three parts of the title map to the code as follows:
@@ -8,13 +10,18 @@ The three parts of the title map to the code as follows:
 - **Post-quantum migration** (Section 4): `pq_fit.py`.
 - **Readiness verification** (Section 7): `canary_sim.py` and `canary_adaptive.py` for theft detection, `poqr.py` for Proof of Quantum Readiness.
 
-Requires Python 3.10+ and numpy (`pip install -r requirements.txt`). Quick checks:
+Requires Python 3.11+ and numpy (`pip install -r requirements.txt`). One command re-runs the analyses and
+compares every result with the saved copy in `data/`:
 
 ```
-python test_pipeline.py
-python test_poqr.py
-python pq_fit.py
+python reproduce.py            # tests, post-quantum fit, market analyses (if the raw data are downloaded)
+python reproduce.py --all      # also both Canary simulations, about 30-40 minutes
+python reproduce.py --check-data   # check downloaded raw data against data/SHA256SUMS
 ```
+
+GitHub Actions runs `python reproduce.py` on every push (badge above). Raw exchange data are not in the
+repository, so the market steps run only on a machine where they have been downloaded; `data/SHA256SUMS`
+lets anyone confirm that their download is byte-for-byte the data the paper used.
 
 ## Scripts
 | File | Purpose | Paper section |
@@ -37,7 +44,7 @@ python pq_fit.py
 
 ## Reproducing the results
 
-Every number in the paper comes from a script in this repository. The saved output of each run is in `data/`,
+Every number in the paper comes from a script in this repository (`reproduce.py` runs them all). The saved output of each run is in `data/`,
 so a reader can compare it with the paper without rerunning anything.
 
 | Paper | Command | Saved output |

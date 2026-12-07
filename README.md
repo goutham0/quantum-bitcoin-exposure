@@ -1,6 +1,6 @@
-# Can Quantum Computers Steal Bitcoin? Code and data
+# Quantifying Quantum Risk in Bitcoin: code and data
 
-Code, queries and result files for the paper *Can Quantum Computers Steal Bitcoin? Key Exposure, Post-Quantum Signatures and the Migration Problem* (manuscript in preparation for IEEE Access). The December 2026 market reaction is Appendix A of the paper.
+Code, queries and result files for the paper *Quantifying Quantum Risk in Bitcoin: Exposure Measurement, Post-Quantum Migration, and Readiness Verification* (manuscript in preparation for IEEE Access). The December 2026 market reaction is Appendix A of the paper.
 
 Requires Python 3.10+ and numpy (`pip install -r requirements.txt`). Quick checks:
 

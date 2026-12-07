@@ -1,0 +1,21 @@
+scheme                       pk B   sig B  sig+pk vs today   tx vB  tx/block  capacity
+Schnorr (today, BIP-340)       32      64               1x     154     6,494      100%
+FN-DSA-512 (Falcon)           897     666              16x     539     1,856       29%
+ML-DSA-44                   1,312   2,420              39x    1081       925       14%
+ML-DSA-65                   1,952   3,309              55x    1463       683       11%
+FN-DSA-1024 (Falcon)        1,793   1,280              32x     916     1,091       17%
+ML-DSA-87                   2,592   4,627              75x    1953       512        8%
+SLH-DSA-SHA2-128s              32   7,856              82x    2120       472        7%
+SLH-DSA-SHA2-128f              32  17,088             178x    4428       226        3%
+SLH-DSA-SHA2-192s              48  16,224             170x    4216       237        4%
+SLH-DSA-SHA2-256s              64  29,792             311x    7612       131        2%
+
+Over 520 bytes (today's script stack-element limit): FN-DSA-512 (Falcon), ML-DSA-44, ML-DSA-65, FN-DSA-1024 (Falcon), ML-DSA-87, SLH-DSA-SHA2-128s, SLH-DSA-SHA2-128f, SLH-DSA-SHA2-192s, SLH-DSA-SHA2-256s
+
+Migration: block space to spend every UTXO once into a hidden-key output (no PQ signature needed)
+  1.0e+08 outputs, P2TR/P2WPKH inputs, consolidated (~58-68 vB each): 6,300 full blocks = 44 days
+  1.0e+08 outputs, legacy P2PKH inputs (~148 vB each): 14,800 full blocks = 103 days
+  1.5e+08 outputs, P2TR/P2WPKH inputs, consolidated (~58-68 vB each): 9,450 full blocks = 66 days
+  1.5e+08 outputs, legacy P2PKH inputs (~148 vB each): 22,200 full blocks = 154 days
+  2.0e+08 outputs, P2TR/P2WPKH inputs, consolidated (~58-68 vB each): 12,600 full blocks = 88 days
+  2.0e+08 outputs, legacy P2PKH inputs (~148 vB each): 29,600 full blocks = 206 days

@@ -12,7 +12,7 @@
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 \graphicspath{{figures/}}
-\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{L}{>{\raggedright\arraybackslash\hspace{0pt}}X}
 \hyphenation{Bit-coin block-chain}
 
 \begin{document}
@@ -29,7 +29,7 @@ Bitcoin's signatures can be broken by a large enough quantum computer. Shor's al
 \end{abstract}
 
 \begin{IEEEkeywords}
-Bitcoin, blockchains, cryptography, digital signatures, post-quantum cryptography, quantum computing, anomaly detection, Merkle trees
+Anomaly detection, Bitcoin, blockchains, cryptography, digital signatures, Merkle trees, post-quantum cryptography, quantum computing
 \end{IEEEkeywords}
 
 \section{Introduction}\label{sec:1}
@@ -90,8 +90,8 @@ Any type, while a spend is unconfirmed & Briefly & During the minutes a spend si
 
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.8\textwidth]{fig1_key_lifecycle}
-\caption{Lifecycle of a Bitcoin output and the point at which its public key becomes visible on chain.}
+\includegraphics[width=0.8\textwidth,trim={0 0 0 80},clip]{fig1_key_lifecycle}
+\caption{A public key becomes visible at creation or at its script's first spend. Lifecycle of a Bitcoin output; only the exposed-at-rest state is open to a long-range attack and counted in the QEI.}
 \label{fig:1}
 \end{figure*}
 
@@ -146,8 +146,8 @@ A \textbf{short-range} attack targets a coin at a hidden-key address at the mome
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{fig2_short_range_race}
-\caption{Short-range race (Section~\ref{sec:3.4}): probability that an attacker needing $T$ minutes per key beats the next block, $P(\mathrm{win}) = e^{-T/10}$. Machine times from Table~\ref{tab:resources}.}
+\includegraphics[width=\columnwidth,trim={0 0 0 110},clip]{fig2_short_range_race}
+\caption{Short-range theft needs a key in minutes. Probability that an attacker needing $T$ minutes per key beats the next block, $P(\mathrm{win}) = e^{-T/10}$ (Section~\ref{sec:3.4}); machine times from Table~\ref{tab:resources}.}
 \label{fig:2}
 \end{figure}
 
@@ -486,8 +486,8 @@ The full-chain backtest (Section~\ref{sec:8.4}) waits on the on-chain data. To l
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{fig3_canary}
-\caption{Q-Day Canary in simulation: share of 100 simulated attacks per row detected within 30 days at one false alarm per decade, with the five features as first designed and with owner breadth added (canary\_sim.py; 200 simulated background years).}
+\includegraphics[width=\columnwidth,trim={0 0 0 100},clip]{fig3_canary}
+\caption{Owner breadth, the sixth feature, is what catches the flat attacker. Share of 100 simulated attacks per row detected within 30 days with fitted weights at one false alarm per decade, with the five features as first designed and with owner breadth added (canary\_sim.py; 200 simulated background years).}
 \label{fig:3}
 \end{figure}
 
@@ -587,7 +587,7 @@ The answer to the question this paper starts from is: yes, but not yet, and only
 \item \textbf{Lower bound.} Keys leaked off-chain (shared xpubs, wallet software, Lightning partners) are invisible to the classifier.
 \item \textbf{Dormancy is not loss.} Long-term holders who keep keys safely look the same as lost wallets until they move. The half-life sensitivity runs (Exhibit E5) bound this error, but cannot remove it.
 \item \textbf{Owner versus script.} One owner can control many scripts, and one exchange script can hold many owners' coins. Clustering helps but is noisy.
-\item \textbf{The attacker model is simple.} $\mathrm{VaR}^{Q}$ assumes a constant break rate and largest-first targeting. A real attacker might prefer dormant coins, whose theft is noticed later.
+\item \textbf{The attacker model is simple.} $\mathrm{VaR}^{Q}$ assumes a constant break rate and largest-first targeting. A real attacker might prefer dormant coins, whose theft is noticed later. The Canary is so far tested only in simulation, and an attacker who knows it and poses as early miners stays hidden below about three keys a day (Section~\ref{sec:9.1}).
 \item \textbf{One event (Appendix~\ref{sec:A}).} The event study rests on a single sell-off, mixed with weak macro conditions and ETF outflows during 2026, so causal claims are stated cautiously. Prices come from one exchange (Coinbase), the normal model is a constant mean rather than a market model, and the time of day of the 2 December releases is not confirmed, so the onset lag is measured in hours, not minutes.
 \item \textbf{Ethereum comparison (Appendix~\ref{sec:A}).} Ethereum's account model differs from Bitcoin's UTXO model, so cross-asset exposure figures are only approximately comparable.
 \end{itemize}
@@ -630,8 +630,8 @@ The shock arrived in stages, so the study uses three event times: the NSA adviso
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{figA1_btc_hourly}
-\caption{Coinbase BTC-USD hourly closes, 28 Nov.--5 Dec. 2026 (UTC). The time of day of the 2 Dec. releases is not confirmed.}
+\includegraphics[width=\columnwidth,trim={0 0 0 105},clip]{figA1_btc_hourly}
+\caption{Bitcoin lost a third of its value, starting a day after the warnings. Coinbase BTC-USD hourly closes, 28 Nov.--5 Dec. 2026 (UTC), from \$61,231 on 1 Dec. to \$41,257 on 5 Dec. ($-32.6$\%). The shaded band marks 2 Dec., the day of the NSA release and joint statement; their time of day is not confirmed.}
 \label{fig:A1}
 \end{figure}
 
@@ -742,8 +742,8 @@ Every coin fell significantly, but the ranking is the reverse of what exposure s
 
 \begin{figure}[!t]
 \centering
-\includegraphics[width=\columnwidth]{figA2_beta_gap}
-\caption{Return of each altcoin over 1--5 Dec. 2026 minus beta $\times$ BTC's return, in percentage points, with beta from daily returns, 2 Oct.--30 Nov. Coinbase one-minute closes; computed by leverage\_test.py.}
+\includegraphics[width=\columnwidth,trim={0 0 0 100},clip]{figA2_beta_gap}
+\caption{Every altcoin fell less than its beta to BTC implied, account-model chains most. Return of each altcoin over 1--5 Dec. 2026 minus beta $\times$ BTC's return, in percentage points ($t$-statistic in brackets), with beta from daily returns, 2 Oct.--30 Nov. Coinbase one-minute closes; computed by leverage\_test.py.}
 \label{fig:A2}
 \end{figure}
 
